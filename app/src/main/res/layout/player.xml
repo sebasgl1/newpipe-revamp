@@ -548,16 +548,15 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:orientation="horizontal"
-            android:weightSum="5.5">
+            android:orientation="horizontal">
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/playPreviousButton"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="10dp"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="36dp"
+                android:padding="10dp"
+                android:background="@drawable/revamp_player_circle_bg"
                 android:clickable="true"
                 android:contentDescription="@string/previous_stream"
                 android:focusable="true"
@@ -568,10 +567,10 @@
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/playPauseButton"
-                android:layout_width="0dp"
-                android:layout_height="60dp"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="58dp"
+                android:layout_height="58dp"
+                android:padding="12dp"
+                android:background="@drawable/revamp_player_circle_bg"
                 android:contentDescription="@string/pause"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_pause"
@@ -579,11 +578,11 @@
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/playNextButton"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="10dp"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="36dp"
+                android:padding="10dp"
+                android:background="@drawable/revamp_player_circle_bg"
                 android:clickable="true"
                 android:contentDescription="@string/next_stream"
                 android:focusable="true"

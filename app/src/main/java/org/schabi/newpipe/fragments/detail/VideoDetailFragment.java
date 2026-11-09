@@ -41,7 +41,9 @@ import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.AttrRes;
@@ -53,6 +55,7 @@ import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.content.ContextCompat;
+import androidx.core.text.HtmlCompat;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 
@@ -144,6 +147,9 @@ public final class VideoDetailFragment
     /** Revamp: keeps the "Suscribirse" button in sync with the subscriptions. */
     @Nullable
     private Disposable revampSubscribeDisposable;
+    /** Revamp: loads the first comment for the comments card. */
+    @Nullable
+    private Disposable revampCommentsDisposable;
 
     public static final String KEY_SWITCHING_PLAYERS = "switching_players";
 
@@ -443,6 +449,10 @@ public final class VideoDetailFragment
         if (revampSubscribeDisposable != null) {
             revampSubscribeDisposable.dispose();
             revampSubscribeDisposable = null;
+        }
+        if (revampCommentsDisposable != null) {
+            revampCommentsDisposable.dispose();
+            revampCommentsDisposable = null;
         }
         binding = null;
     }
@@ -1039,6 +1049,64 @@ public final class VideoDetailFragment
         updateTabLayoutVisibility();
     }
 
+    /*//////////////////////////////////////////////////////////////////////////
+    // Revamp: tarjeta de comentarios bajo el video (como la app de YouTube)
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private void revampLoadCommentsCard() {
+        if (revampCommentsDisposable != null) {
+            revampCommentsDisposable.dispose();
+            revampCommentsDisposable = null;
+        }
+        final View card = binding.getRoot().findViewById(R.id.revamp_comments_card);
+        if (card == null) {
+            return;
+        }
+        card.setVisibility(View.GONE);
+        if (!shouldShowComments() || isEmpty(url)) {
+            return;
+        }
+        card.setOnClickListener(v -> revampOpenComments());
+        revampCommentsDisposable = ExtractorHelper.getCommentsInfo(serviceId, url, false)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(commentsInfo -> {
+                    if (binding == null || commentsInfo.isCommentsDisabled()) {
+                        return;
+                    }
+                    final TextView count = card.findViewById(R.id.revamp_comments_count);
+                    final TextView preview = card.findViewById(R.id.revamp_comments_preview);
+                    final ImageView avatar = card.findViewById(R.id.revamp_comments_avatar);
+                    count.setText(commentsInfo.getCommentsCount() >= 0
+                            ? Localization.shortCount(requireContext(),
+                                    commentsInfo.getCommentsCount())
+                            : "");
+                    final List<CommentsInfoItem> items = commentsInfo.getRelatedItems();
+                    if (items != null && !items.isEmpty()) {
+                        final CommentsInfoItem first = items.get(0);
+                        preview.setText(HtmlCompat.fromHtml(first.getCommentText().content(),
+                                HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim());
+                        CoilHelper.INSTANCE.loadAvatar(avatar, first.getUploaderAvatars());
+                        avatar.setVisibility(View.VISIBLE);
+                    } else {
+                        preview.setText(R.string.no_comments);
+                        avatar.setVisibility(View.GONE);
+                    }
+                    card.setVisibility(View.VISIBLE);
+                }, throwable -> card.setVisibility(View.GONE));
+    }
+
+    private void revampOpenComments() {
+        if (pageAdapter == null || binding == null) {
+            return;
+        }
+        final int pos = pageAdapter.getItemPositionByTitle(COMMENTS_TAB_TAG);
+        if (pos >= 0) {
+            binding.appBarLayout.setExpanded(false, true);
+            binding.viewPager.setCurrentItem(pos, true);
+        }
+    }
+
     public void scrollToComment(final CommentsInfoItem comment) {
         final int commentsTabPos = pageAdapter.getItemPositionByTitle(COMMENTS_TAB_TAG);
         final Fragment fragment = pageAdapter.getItem(commentsTabPos);
@@ -1608,6 +1676,16 @@ public final class VideoDetailFragment
             }
             binding.detailThumbsDisabledView.setVisibility(View.GONE);
         }
+
+        // Revamp: la pastilla de "me gusta" desaparece si no hay nada que mostrar
+        final View revampLikePill = binding.getRoot().findViewById(R.id.revamp_like_pill);
+        if (revampLikePill != null) {
+            revampLikePill.setVisibility(
+                    binding.detailThumbsUpImgView.getVisibility() == View.VISIBLE
+                            || binding.detailThumbsDownImgView.getVisibility() == View.VISIBLE
+                            ? View.VISIBLE : View.GONE);
+        }
+        revampLoadCommentsCard();
 
         if (info.getDuration() > 0) {
             binding.detailDurationView.setText(Localization.getDurationString(info.getDuration()));
