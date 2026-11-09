@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -18,6 +19,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.PagerSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.exoplayer2.DefaultLoadControl;
 import com.google.android.exoplayer2.ExoPlayer;
 import com.google.android.exoplayer2.Player;
 import com.google.android.exoplayer2.audio.AudioAttributes;
@@ -86,22 +88,120 @@ public class RevampShortsActivity extends AppCompatActivity {
 
     private RecyclerView pager;
     private LinearLayoutManager layoutManager;
-    private ExoPlayer player;
     private VideoPlaybackResolver resolver;
     private int current = -1;
     @Nullable
     private PageHolder currentHolder;
-    @Nullable
-    private Disposable loading;
     private final CompositeDisposable pageExtras = new CompositeDisposable();
     private final CompositeDisposable misc = new CompositeDisposable();
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    /**
+     * Like the YouTube app, the next Short is downloaded while the current one plays:
+     * two players take turns, so a swipe only has to switch which one is on screen.
+     */
+    private final class Slot {
+        final ExoPlayer player;
+        int pos = -1;
+        @Nullable
+        StreamInfo info;
+        @Nullable
+        Disposable loading;
+
+        Slot() {
+            player = new ExoPlayer.Builder(RevampShortsActivity.this)
+                    .setLoadControl(new DefaultLoadControl.Builder()
+                            // start after 0.5 s of video instead of 2.5 s
+                            .setBufferDurationsMs(4000, 20000, 500, 1500)
+                            .build())
+                    .build();
+            player.setRepeatMode(Player.REPEAT_MODE_ONE);
+            player.addListener(new Player.Listener() {
+                @Override
+                public void onPlaybackStateChanged(final int state) {
+                    if (Slot.this == active && currentHolder != null) {
+                        currentHolder.spinner.setVisibility(
+                                state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+                    }
+                }
+
+                @Override
+                public void onRenderedFirstFrame() {
+                    if (Slot.this == active && currentHolder != null) {
+                        currentHolder.thumb.setVisibility(View.INVISIBLE);
+                    }
+                }
+            });
+        }
+
+        /** Loads the Short at {@code position}; plays it only if this slot is on screen. */
+        void load(final int position) {
+            if (position == pos) {
+                return;
+            }
+            pos = position;
+            info = null;
+            if (loading != null) {
+                loading.dispose();
+            }
+            player.stop();
+            player.clearMediaItems();
+            if (position < 0 || position >= items.size()) {
+                return;
+            }
+            final StreamInfoItem item = items.get(position);
+            loading = ExtractorHelper.getStreamInfo(item.getServiceId(), item.getUrl(), false)
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(result -> {
+                        if (position != pos) {
+                            return;
+                        }
+                        final MediaSource source = resolver.resolve(result);
+                        if (source == null) {
+                            onError();
+                            return;
+                        }
+                        info = result;
+                        player.setMediaSource(source);
+                        player.setPlayWhenReady(this == active && !userPaused);
+                        player.prepare();
+                        if (this == active) {
+                            bindExtras(result);
+                        }
+                    }, e -> {
+                        if (position == pos) {
+                            onError();
+                        }
+                    });
+        }
+
+        private void onError() {
+            if (this == active && currentHolder != null) {
+                currentHolder.spinner.setVisibility(View.GONE);
+                Toast.makeText(RevampShortsActivity.this, R.string.revamp_short_error,
+                        Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        void release() {
+            if (loading != null) {
+                loading.dispose();
+            }
+            player.release();
+        }
+    }
+
+    private Slot active;
+    private Slot spare;
+    private boolean userPaused;
+
     private final Runnable progressTick = new Runnable() {
         @Override
         public void run() {
-            if (currentHolder != null && player != null && player.getDuration() > 0) {
-                currentHolder.progress.setProgress(
-                        (int) (1000L * player.getCurrentPosition() / player.getDuration()));
+            if (currentHolder != null && active != null && active.player.getDuration() > 0) {
+                currentHolder.progress.setProgress((int) (1000L
+                        * active.player.getCurrentPosition() / active.player.getDuration()));
             }
             handler.postDelayed(this, 200);
         }
@@ -122,25 +222,6 @@ public class RevampShortsActivity extends AppCompatActivity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         findViewById(R.id.revamp_shorts_back).setOnClickListener(v -> finish());
 
-        player = new ExoPlayer.Builder(this).build();
-        player.setRepeatMode(Player.REPEAT_MODE_ONE);
-        player.setAudioAttributes(AudioAttributes.DEFAULT, true);
-        player.addListener(new Player.Listener() {
-            @Override
-            public void onPlaybackStateChanged(final int state) {
-                if (currentHolder != null) {
-                    currentHolder.spinner.setVisibility(
-                            state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
-                }
-            }
-
-            @Override
-            public void onRenderedFirstFrame() {
-                if (currentHolder != null) {
-                    currentHolder.thumb.setVisibility(View.INVISIBLE);
-                }
-            }
-        });
         resolver = new VideoPlaybackResolver(this,
                 new PlayerDataSource(this, new DefaultBandwidthMeter.Builder(this).build()),
                 new VideoPlaybackResolver.QualityResolver() {
@@ -157,19 +238,27 @@ public class RevampShortsActivity extends AppCompatActivity {
                                 RevampShortsActivity.this, sorted, quality);
                     }
                 });
+        active = new Slot();
+        spare = new Slot();
+        active.player.setAudioAttributes(AudioAttributes.DEFAULT, true);
 
         pager = findViewById(R.id.revamp_shorts_pager);
         layoutManager = new LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false);
         pager.setLayoutManager(layoutManager);
+        pager.setItemViewCacheSize(3);
         pager.setAdapter(new Adapter());
-        new PagerSnapHelper().attachToRecyclerView(pager);
+        final PagerSnapHelper snap = new PagerSnapHelper();
+        snap.attachToRecyclerView(pager);
         pager.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(@NonNull final RecyclerView rv, final int state) {
                 if (state == RecyclerView.SCROLL_STATE_IDLE) {
-                    final int pos = layoutManager.findFirstCompletelyVisibleItemPosition();
-                    if (pos != RecyclerView.NO_POSITION) {
-                        select(pos);
+                    final View v = snap.findSnapView(layoutManager);
+                    if (v != null) {
+                        final int pos = layoutManager.getPosition(v);
+                        if (pos != RecyclerView.NO_POSITION) {
+                            select(pos);
+                        }
                     }
                 }
             }
@@ -179,7 +268,15 @@ public class RevampShortsActivity extends AppCompatActivity {
         handler.post(progressTick);
     }
 
-    /** Starts playing the Short at {@code pos}. */
+    private void keepScreenOn(final boolean on) {
+        if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    /** Shows the Short at {@code pos} and starts preparing the one after it. */
     private void select(final int pos) {
         if (pos == current) {
             return;
@@ -192,33 +289,51 @@ public class RevampShortsActivity extends AppCompatActivity {
         final PageHolder old = currentHolder;
         current = pos;
         currentHolder = (PageHolder) vh;
-        StyledPlayerView.switchTargetView(player, old == null ? null : old.video,
-                currentHolder.video);
+        userPaused = false;
+        pageExtras.clear();
+
+        // the spare player may already have this Short ready: swap them. Going back,
+        // swap too, so the Short we leave stays ready as "next".
+        if (spare.pos == pos || active.pos == pos + 1) {
+            final Slot t = active;
+            active = spare;
+            spare = t;
+        }
+        spare.player.pause();
+        spare.player.setAudioAttributes(AudioAttributes.DEFAULT, false);
+        active.player.setAudioAttributes(AudioAttributes.DEFAULT, true);
+
         if (old != null) {
+            old.video.setPlayer(null);
             old.thumb.setVisibility(View.VISIBLE);
             old.paused.setVisibility(View.GONE);
             old.progress.setProgress(0);
         }
-        player.stop();
-        player.clearMediaItems();
-        pageExtras.clear();
-        if (loading != null) {
-            loading.dispose();
+        currentHolder.video.setPlayer(active.player);
+        currentHolder.paused.setVisibility(View.GONE);
+
+        if (active.pos == pos && active.info != null) {
+            // already downloaded in the background: just play from the start
+            active.player.seekTo(0);
+            active.player.setPlayWhenReady(true);
+            currentHolder.spinner.setVisibility(
+                    active.player.getPlaybackState() == Player.STATE_BUFFERING
+                            ? View.VISIBLE : View.GONE);
+            bindExtras(active.info);
+        } else if (active.pos == pos) {
+            // still loading in the background: it starts by itself when ready
+            currentHolder.spinner.setVisibility(View.VISIBLE);
+        } else {
+            currentHolder.spinner.setVisibility(View.VISIBLE);
+            active.load(pos);
         }
-        final StreamInfoItem item = items.get(pos);
-        final PageHolder holder = currentHolder;
-        holder.spinner.setVisibility(View.VISIBLE);
-        loading = ExtractorHelper.getStreamInfo(item.getServiceId(), item.getUrl(), false)
-                .subscribeOn(Schedulers.io())
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(info -> play(holder, pos, info), e -> {
-                    holder.spinner.setVisibility(View.GONE);
-                    Toast.makeText(this, R.string.revamp_short_error, Toast.LENGTH_SHORT).show();
-                });
-        // warm up the next Short so the swipe feels instant
-        if (pos + 1 < items.size()) {
-            final StreamInfoItem next = items.get(pos + 1);
-            misc.add(ExtractorHelper.getStreamInfo(next.getServiceId(), next.getUrl(), false)
+        keepScreenOn(true);
+
+        // prepare the next Short in the background, and warm up the one after it
+        spare.load(pos + 1);
+        if (pos + 2 < items.size()) {
+            final StreamInfoItem later = items.get(pos + 2);
+            misc.add(ExtractorHelper.getStreamInfo(later.getServiceId(), later.getUrl(), false)
                     .subscribeOn(Schedulers.io())
                     .subscribe(i -> { }, e -> { }));
         }
@@ -227,20 +342,11 @@ public class RevampShortsActivity extends AppCompatActivity {
         }
     }
 
-    private void play(final PageHolder holder, final int pos, final StreamInfo info) {
-        if (pos != current) {
+    private void bindExtras(final StreamInfo info) {
+        final PageHolder holder = currentHolder;
+        if (holder == null) {
             return;
         }
-        final MediaSource source = resolver.resolve(info);
-        if (source == null) {
-            holder.spinner.setVisibility(View.GONE);
-            Toast.makeText(this, R.string.revamp_short_error, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        player.setMediaSource(source);
-        player.prepare();
-        player.setPlayWhenReady(true);
-
         if (info.getLikeCount() >= 0) {
             holder.likeCount.setText(Localization.shortCount(this, info.getLikeCount()));
         }
@@ -249,7 +355,7 @@ public class RevampShortsActivity extends AppCompatActivity {
             pageExtras.add(likes);
         }
         holder.comments.setOnClickListener(v -> {
-            player.pause();
+            active.player.pause();
             NavigationHelper.openVideoDetail(this, info.getServiceId(), info.getUrl(),
                     info.getName(), null, false);
         });
@@ -289,46 +395,52 @@ public class RevampShortsActivity extends AppCompatActivity {
     }
 
     private void togglePause(final PageHolder holder) {
-        if (holder != currentHolder) {
+        if (holder != currentHolder || active == null) {
             return;
         }
-        if (player.isPlaying()) {
-            player.pause();
+        if (active.player.getPlayWhenReady()) {
+            userPaused = true;
+            active.player.pause();
             holder.paused.setVisibility(View.VISIBLE);
+            keepScreenOn(false);
         } else {
-            player.play();
+            userPaused = false;
+            active.player.play();
             holder.paused.setVisibility(View.GONE);
+            keepScreenOn(true);
         }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        if (player != null) {
-            player.pause();
+        if (active != null) {
+            active.player.pause();
         }
+        keepScreenOn(false);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (player != null && currentHolder != null
-                && currentHolder.paused.getVisibility() != View.VISIBLE) {
-            player.play();
+        if (active != null && currentHolder != null && !userPaused) {
+            if (active.info != null) {
+                active.player.play();
+            }
+            keepScreenOn(true);
         }
     }
 
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if (loading != null) {
-            loading.dispose();
-        }
         pageExtras.dispose();
         misc.dispose();
-        if (player != null) {
-            player.release();
-            player = null;
+        if (active != null) {
+            active.release();
+        }
+        if (spare != null) {
+            spare.release();
         }
         super.onDestroy();
     }
