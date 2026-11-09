@@ -81,6 +81,14 @@
             </intent-filter>
         </service>
 
+        <!-- NewPipe Revamp: Shorts a pantalla completa -->
+        <activity
+            android:name=".revamp.RevampShortsActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/revamp_tab_shorts"
+            android:screenOrientation="portrait" />
+
         <activity
             android:name=".player.PlayQueueActivity"
             android:exported="false"

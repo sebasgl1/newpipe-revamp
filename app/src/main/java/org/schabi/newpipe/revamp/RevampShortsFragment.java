@@ -1,5 +1,6 @@
 package org.schabi.newpipe.revamp;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -20,9 +21,7 @@ import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQu
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.fragments.list.BaseListInfoFragment;
 import org.schabi.newpipe.info_list.ItemViewMode;
-import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.util.ExtractorHelper;
-import org.schabi.newpipe.util.NavigationHelper;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,8 +35,8 @@ import io.reactivex.rxjava3.core.Single;
  * following Short.
  */
 public class RevampShortsFragment extends BaseListInfoFragment<InfoItem, SearchInfo> {
-    private static final String QUERY = "#shorts";
-    private static final List<String> FILTER =
+    static final String QUERY = "#shorts";
+    static final List<String> FILTER =
             Collections.singletonList(YoutubeSearchQueryHandlerFactory.VIDEOS);
     /** Shorts are at most 3 minutes long. */
     private static final long MAX_SHORT_SECONDS = 180;
@@ -86,7 +85,7 @@ public class RevampShortsFragment extends BaseListInfoFragment<InfoItem, SearchI
                 || s.getDuration() > 0 && s.getDuration() <= MAX_SHORT_SECONDS;
     }
 
-    private static List<InfoItem> onlyShorts(final List<InfoItem> items) {
+    static List<InfoItem> onlyShorts(final List<InfoItem> items) {
         final List<InfoItem> out = new ArrayList<>();
         for (final InfoItem i : items) {
             if (isShort(i)) {
@@ -114,6 +113,7 @@ public class RevampShortsFragment extends BaseListInfoFragment<InfoItem, SearchI
 
     @Override
     protected void onStreamSelected(final StreamInfoItem selectedItem) {
+        // Revamp: open the full-screen Shorts player (swipe up for the next one)
         final List<StreamInfoItem> shorts = new ArrayList<>();
         int index = 0;
         for (final InfoItem i : infoListAdapter.getItemsList()) {
@@ -128,8 +128,9 @@ public class RevampShortsFragment extends BaseListInfoFragment<InfoItem, SearchI
             super.onStreamSelected(selectedItem);
             return;
         }
-        NavigationHelper.openVideoDetailFragment(requireContext(), getFM(),
-                selectedItem.getServiceId(), selectedItem.getUrl(), selectedItem.getName(),
-                new SinglePlayQueue(shorts, index), false);
+        RevampShortsActivity.pendingItems = shorts;
+        RevampShortsActivity.pendingIndex = index;
+        RevampShortsActivity.pendingNextPage = currentNextPage;
+        startActivity(new Intent(requireContext(), RevampShortsActivity.class));
     }
 }

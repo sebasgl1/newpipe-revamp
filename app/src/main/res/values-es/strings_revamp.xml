@@ -36,4 +36,6 @@
     <string name="revamp_captions">Subtítulos</string>
     <string name="revamp_repeat">Repetir</string>
     <string name="revamp_more_options">Más opciones</string>
+    <string name="revamp_back">Atrás</string>
+    <string name="revamp_short_error">No se pudo reproducir este Short</string>
 </resources>

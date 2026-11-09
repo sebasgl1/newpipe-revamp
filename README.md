@@ -12,7 +12,7 @@
 - Botón **Suscribirse** junto al canal en la página del video; botón y pestañas del canal estilo YouTube.
 - "Me gusta | No me gusta" en una pastilla y tarjeta de **Comentarios** con el primer comentario bajo el video.
 - Reproductor con barra roja, botones centrales en círculos translúcidos y engranaje con Calidad / Velocidad / Subtítulos / Repetir.
-- Pestaña **Shorts** (cuadrícula vertical; al tocar uno se reproducen los siguientes en cola).
+- Pestaña **Shorts**: cuadrícula vertical y reproductor a pantalla completa; se desliza hacia arriba para pasar al siguiente, cada Short se repite en bucle.
 - **Seguir viendo** en Inicio y pantalla **Tú** con historial, accesos a Historial / Descargas / Configuración y playlists.
 - Línea "vistas • fecha …más" bajo el título que abre la descripción.
 - **Mini reproductor** estilo YouTube: al bajar el video se encoge a la esquina y sigue reproduciéndose, con línea roja de progreso.
