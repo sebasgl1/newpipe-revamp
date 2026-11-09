@@ -5,10 +5,31 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
+    <!-- Revamp: chips de temas arriba de Inicio, como la app de YouTube -->
+    <HorizontalScrollView
+        android:id="@+id/revamp_kiosk_chips_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:clipToPadding="false"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:scrollbars="none"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:id="@+id/revamp_kiosk_chips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
     <org.schabi.newpipe.views.NewPipeRecyclerView
         android:id="@+id/items_list"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_below="@id/revamp_kiosk_chips_scroll"
         android:scrollbars="vertical"
         tools:listitem="@layout/list_stream_item" />
 

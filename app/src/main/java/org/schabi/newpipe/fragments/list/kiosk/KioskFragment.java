@@ -5,12 +5,19 @@
 
 package org.schabi.newpipe.fragments.list.kiosk;
 
+import android.content.Context;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -35,6 +42,10 @@ import org.schabi.newpipe.fragments.list.BaseListInfoFragment;
 import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.KioskTranslator;
 import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.ThemeHelper;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import io.reactivex.rxjava3.core.Single;
 
@@ -105,6 +116,90 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         return inflater.inflate(R.layout.fragment_kiosk, container, false);
     }
 
+    @Override
+    protected void initViews(final View rootView, final Bundle savedInstanceState) {
+        super.initViews(rootView, savedInstanceState);
+        setupRevampChips(rootView);
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Revamp: chips de temas (cada kiosco del servicio: Tendencias, Música, Juegos…)
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private void setupRevampChips(@Nullable final View rootView) {
+        if (rootView == null) {
+            return;
+        }
+        final View scroll = rootView.findViewById(R.id.revamp_kiosk_chips_scroll);
+        final LinearLayout row = rootView.findViewById(R.id.revamp_kiosk_chips);
+        if (scroll == null || row == null) {
+            return;
+        }
+        row.removeAllViews();
+        final List<String> ids = new ArrayList<>();
+        try {
+            if (serviceId >= 0) {
+                ids.addAll(NewPipe.getService(serviceId).getKioskList().getAvailableKiosks());
+            }
+        } catch (final ExtractionException e) {
+            ids.clear();
+        }
+        if (ids.size() < 2) {
+            scroll.setVisibility(View.GONE);
+            return;
+        }
+        scroll.setVisibility(View.VISIBLE);
+        final Context ctx = rootView.getContext();
+        final float dp = ctx.getResources().getDisplayMetrics().density;
+        final int strong = ThemeHelper.resolveColorFromAttr(ctx, R.attr.actionColor);
+        final int bg = ThemeHelper.resolveColorFromAttr(ctx, android.R.attr.windowBackground);
+        final int chip = ThemeHelper.resolveColorFromAttr(ctx, R.attr.revamp_chip_color);
+        for (final String id : ids) {
+            final boolean selected = id.equals(kioskId);
+            final TextView view = new TextView(ctx);
+            view.setText(KioskTranslator.getTranslatedKioskName(id, ctx));
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            view.setTypeface(Typeface.DEFAULT_BOLD);
+            view.setGravity(Gravity.CENTER);
+            view.setSingleLine(true);
+            view.setPadding((int) (12 * dp), 0, (int) (12 * dp), 0);
+            view.setTextColor(selected ? bg : strong);
+            final GradientDrawable shape = new GradientDrawable();
+            shape.setCornerRadius(8 * dp);
+            shape.setColor(selected ? strong : chip);
+            view.setBackground(shape);
+            final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, (int) (32 * dp));
+            params.setMarginEnd((int) (8 * dp));
+            view.setLayoutParams(params);
+            view.setOnClickListener(v -> selectRevampKiosk(id));
+            row.addView(view);
+        }
+    }
+
+    private void selectRevampKiosk(final String id) {
+        if (id.equals(kioskId)) {
+            return;
+        }
+        try {
+            url = NewPipe.getService(serviceId).getKioskList()
+                    .getListLinkHandlerFactoryByType(id).fromId(id).getUrl();
+        } catch (final ExtractionException e) {
+            showSnackBarError(new ErrorInfo(e, UserAction.REQUESTED_KIOSK, "Switching kiosk"));
+            return;
+        }
+        kioskId = id;
+        kioskTranslatedName = KioskTranslator.getTranslatedKioskName(id, requireContext());
+        name = kioskTranslatedName;
+        if (currentWorker != null) {
+            currentWorker.dispose();
+        }
+        currentInfo = null;
+        currentNextPage = null;
+        setupRevampChips(getView());
+        reloadContent();
+    }
+
     /*//////////////////////////////////////////////////////////////////////////
     // Menu
     //////////////////////////////////////////////////////////////////////////*/
@@ -144,6 +239,7 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
 
         name = kioskTranslatedName;
         setTitle(kioskTranslatedName);
+        setupRevampChips(getView());
     }
 
     @Override

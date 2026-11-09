@@ -243,8 +243,8 @@
                             android:id="@+id/detail_uploader_root_layout"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:layout_toStartOf="@id/details_panel"
-                            android:layout_toLeftOf="@id/details_panel"
+                            android:layout_toStartOf="@id/detail_revamp_subscribe"
+                            android:layout_toLeftOf="@id/detail_revamp_subscribe"
                             android:background="?attr/selectableItemBackground"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
@@ -311,6 +311,27 @@
 
                             </LinearLayout>
                         </LinearLayout>
+
+                        <!-- Revamp: botón "Suscribirse" como en la app de YouTube -->
+                        <org.schabi.newpipe.views.NewPipeTextView
+                            android:id="@+id/detail_revamp_subscribe"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:layout_centerVertical="true"
+                            android:layout_marginStart="4dp"
+                            android:layout_toStartOf="@id/details_panel"
+                            android:layout_toLeftOf="@id/details_panel"
+                            android:background="@drawable/revamp_subscribe_bg"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/subscribe_button_title"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
 
                         <!-- VIEW & THUMBS -->
                         <RelativeLayout

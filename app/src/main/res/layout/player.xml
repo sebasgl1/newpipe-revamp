@@ -489,6 +489,8 @@
                 <org.schabi.newpipe.views.ChaptersSeekBar
                     android:id="@+id/playbackSeekBar"
                     style="@style/Widget.AppCompat.SeekBar"
+                    android:progressTint="@color/yt_red"
+                    android:thumbTint="@color/yt_red"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"

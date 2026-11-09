@@ -116,6 +116,7 @@ import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.PlayButtonHelper;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
+import org.schabi.newpipe.revamp.RevampSubscribeButton;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
 import org.schabi.newpipe.util.image.CoilHelper;
@@ -140,6 +141,10 @@ public final class VideoDetailFragment
         implements BackPressable,
         PlayerServiceExtendedEventListener,
         OnKeyDownListener {
+    /** Revamp: keeps the "Suscribirse" button in sync with the subscriptions. */
+    @Nullable
+    private Disposable revampSubscribeDisposable;
+
     public static final String KEY_SWITCHING_PLAYERS = "switching_players";
 
     private static final float MAX_OVERLAY_ALPHA = 0.9f;
@@ -435,6 +440,10 @@ public final class VideoDetailFragment
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        if (revampSubscribeDisposable != null) {
+            revampSubscribeDisposable.dispose();
+            revampSubscribeDisposable = null;
+        }
         binding = null;
     }
 
@@ -1547,6 +1556,13 @@ public final class VideoDetailFragment
             displayUploaderAsSubChannel(info);
         }
 
+        // Revamp: botón Suscribirse junto al canal
+        if (revampSubscribeDisposable != null) {
+            revampSubscribeDisposable.dispose();
+        }
+        revampSubscribeDisposable = RevampSubscribeButton.bind(
+                binding.getRoot().findViewById(R.id.detail_revamp_subscribe), info);
+
         if (info.getViewCount() >= 0) {
             if (info.getStreamType().equals(StreamType.AUDIO_LIVE_STREAM)) {
                 binding.detailViewCountView.setText(Localization.listeningCount(activity,
@@ -1998,7 +2014,10 @@ public final class VideoDetailFragment
             activity.getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
         }
-        activity.getWindow().getDecorView().setSystemUiVisibility(0);
+        // Revamp: en el tema claro la barra de estado es blanca, con iconos oscuros
+        activity.getWindow().getDecorView().setSystemUiVisibility(
+                ThemeHelper.isLightThemeSelected(activity)
+                        ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
         activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         activity.getWindow().setStatusBarColor(ThemeHelper.resolveColorFromAttr(
                 requireContext(), android.R.attr.colorPrimary));
