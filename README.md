@@ -1,1 +1,1 @@
-# newpipe-revamp
+doc/README.md
