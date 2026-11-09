@@ -1,11 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NewPipe Revamp: textos de la interfaz estilo YouTube -->
 <resources>
+    <string name="revamp_sponsorblock_key" translatable="false">revamp_sponsorblock</string>
+    <string name="revamp_dislikes_key" translatable="false">revamp_return_dislikes</string>
+
     <string name="revamp_tab_home">Home</string>
+    <string name="revamp_tab_shorts">Shorts</string>
     <string name="revamp_tab_subscriptions">Subscriptions</string>
     <string name="revamp_tab_channels">Channels</string>
     <string name="revamp_tab_you">You</string>
     <string name="revamp_tab_history">History</string>
     <string name="revamp_more_actions">More actions</string>
     <string name="revamp_comments">Comments</string>
+    <string name="revamp_continue_watching">Continue watching</string>
+    <string name="revamp_see_all">See all</string>
+    <string name="revamp_playlists">Playlists</string>
+    <string name="revamp_more">…more</string>
+
+    <string name="revamp_liked_playlist">Liked videos</string>
+    <string name="revamp_liked_added">Added to Liked videos</string>
+    <string name="revamp_liked_removed">Removed from Liked videos</string>
+
+    <string name="revamp_settings_category">NewPipe Revamp</string>
+    <string name="revamp_sponsorblock_title">SponsorBlock</string>
+    <string name="revamp_sponsorblock_summary">Skip sponsors, intros, outros and \"subscribe\" reminders (community data from sponsor.ajay.app)</string>
+    <string name="revamp_dislikes_title">Show dislikes</string>
+    <string name="revamp_dislikes_summary">Estimated dislike count from Return YouTube Dislike</string>
+    <string name="revamp_sponsor_skipped">Skipped: %s</string>
+    <string name="revamp_sb_sponsor">sponsor</string>
+    <string name="revamp_sb_selfpromo">self-promotion</string>
+    <string name="revamp_sb_interaction">subscribe reminder</string>
+    <string name="revamp_sb_intro">intro</string>
+    <string name="revamp_sb_outro">outro</string>
+    <string name="revamp_sb_music">non-music section</string>
+
+    <string name="revamp_player_settings">Player settings</string>
+    <string name="revamp_quality">Quality</string>
+    <string name="revamp_speed">Playback speed</string>
+    <string name="revamp_captions">Captions</string>
+    <string name="revamp_repeat">Repeat</string>
+    <string name="revamp_more_options">More options</string>
 </resources>

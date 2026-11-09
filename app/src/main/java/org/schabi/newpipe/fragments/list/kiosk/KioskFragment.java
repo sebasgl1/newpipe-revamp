@@ -43,9 +43,11 @@ import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.KioskTranslator;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.ThemeHelper;
+import org.schabi.newpipe.revamp.RevampHistoryShelf;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import io.reactivex.rxjava3.core.Single;
 
@@ -120,6 +122,33 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
     protected void initViews(final View rootView, final Bundle savedInstanceState) {
         super.initViews(rootView, savedInstanceState);
         setupRevampChips(rootView);
+    }
+
+    /** Revamp: "Seguir viendo" (videos left half-way) at the top of Inicio. */
+    @Nullable
+    private RevampHistoryShelf revampShelf;
+
+    @Override
+    protected Supplier<View> getListHeaderSupplier() {
+        if (!useAsFrontPage) {
+            return null;
+        }
+        if (revampShelf != null) {
+            revampShelf.dispose();
+        }
+        revampShelf = RevampHistoryShelf.create(requireContext(), itemsList, getFM(), true,
+                getString(R.string.revamp_continue_watching), null);
+        final View header = revampShelf.getView();
+        return () -> header;
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (revampShelf != null) {
+            revampShelf.dispose();
+            revampShelf = null;
+        }
+        super.onDestroyView();
     }
 
     /*//////////////////////////////////////////////////////////////////////////

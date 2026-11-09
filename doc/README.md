@@ -11,7 +11,17 @@
 - Chips de temas arriba de Inicio (Tendencias, Música, Juegos, En vivo…).
 - Botón **Suscribirse** junto al canal en la página del video; botón y pestañas del canal estilo YouTube.
 - "Me gusta | No me gusta" en una pastilla y tarjeta de **Comentarios** con el primer comentario bajo el video.
-- Reproductor con barra roja y botones centrales en círculos translúcidos.
+- Reproductor con barra roja, botones centrales en círculos translúcidos y engranaje con Calidad / Velocidad / Subtítulos / Repetir.
+- Pestaña **Shorts** (cuadrícula vertical; al tocar uno se reproducen los siguientes en cola).
+- **Seguir viendo** en Inicio y pantalla **Tú** con historial, accesos a Historial / Descargas / Configuración y playlists.
+- Línea "vistas • fecha …más" bajo el título que abre la descripción.
+
+## Funciones nuevas
+- **SponsorBlock**: salta patrocinios, intros, cierres y recordatorios de suscribirse.
+- **Return YouTube Dislike**: muestra el número estimado de "no me gusta".
+- **Me gusta local**: 👍 guarda el video en la playlist local "Videos que me gustan".
+
+Ambas integraciones se pueden apagar en Ajustes → Audio y video → NewPipe Revamp.
 
 ## Descargar
 Cada push a `main` compila el APK en GitHub Actions y lo publica en la release **latest**:

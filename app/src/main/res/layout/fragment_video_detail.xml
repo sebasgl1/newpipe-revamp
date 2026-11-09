@@ -227,6 +227,22 @@
                     android:visibility="gone"
                     tools:visibility="visible">
 
+                    <!-- Revamp: "vistas • fecha …más" bajo el título, como la app de YouTube -->
+                    <TextView
+                        android:id="@+id/revamp_meta_line"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingHorizontal="12dp"
+                        android:paddingBottom="4dp"
+                        android:textColor="?attr/revamp_subtext_color"
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        tools:text="1835 M de vistas • hace 17 años  …más"
+                        tools:visibility="visible" />
+
                     <!--DETAIL-->
                     <RelativeLayout
                         android:id="@+id/detail_root"

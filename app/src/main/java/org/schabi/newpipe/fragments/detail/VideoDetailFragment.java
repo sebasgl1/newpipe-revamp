@@ -82,6 +82,7 @@ import org.schabi.newpipe.extractor.exceptions.ContentNotSupportedException;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.Stream;
+import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamType;
 import org.schabi.newpipe.extractor.stream.VideoStream;
@@ -119,6 +120,8 @@ import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.PlayButtonHelper;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
+import org.schabi.newpipe.revamp.RevampDislikes;
+import org.schabi.newpipe.revamp.RevampLikes;
 import org.schabi.newpipe.revamp.RevampSubscribeButton;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
@@ -150,6 +153,8 @@ public final class VideoDetailFragment
     /** Revamp: loads the first comment for the comments card. */
     @Nullable
     private Disposable revampCommentsDisposable;
+    /** Revamp: local like + dislike count loaders. */
+    private final CompositeDisposable revampExtras = new CompositeDisposable();
 
     public static final String KEY_SWITCHING_PLAYERS = "switching_players";
 
@@ -454,6 +459,7 @@ public final class VideoDetailFragment
             revampCommentsDisposable.dispose();
             revampCommentsDisposable = null;
         }
+        revampExtras.clear();
         binding = null;
     }
 
@@ -1096,6 +1102,79 @@ public final class VideoDetailFragment
                 }, throwable -> card.setVisibility(View.GONE));
     }
 
+    /** Revamp: meta line under the title, local "like" and Return YouTube Dislike. */
+    private void revampBindExtras(@NonNull final StreamInfo info) {
+        revampExtras.clear();
+        final View root = binding.getRoot();
+
+        final TextView meta = root.findViewById(R.id.revamp_meta_line);
+        if (meta != null) {
+            final StringBuilder text = new StringBuilder();
+            if (info.getViewCount() >= 0) {
+                text.append(Localization.localizeViewCount(activity, info.getViewCount()));
+            }
+            final String date = Localization.relativeTimeOrTextual(activity,
+                    info.getUploadDate(), info.getTextualUploadDate());
+            if (!isEmpty(date)) {
+                if (text.length() > 0) {
+                    text.append(" • ");
+                }
+                text.append(date);
+            }
+            final String more = getString(R.string.revamp_more);
+            final int start = text.length() + 2;
+            text.append("  ").append(more);
+            final android.text.SpannableString span =
+                    new android.text.SpannableString(text.toString());
+            span.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                    start, start + more.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            meta.setText(span);
+            meta.setVisibility(View.VISIBLE);
+            meta.setOnClickListener(v -> revampOpenTab(DESCRIPTION_TAB_TAG));
+            // the views now live in this line
+            binding.detailViewCountView.setVisibility(View.GONE);
+        }
+
+        final View likePill = root.findViewById(R.id.revamp_like_pill);
+        final Disposable likes = RevampLikes.bind(likePill, binding.detailThumbsUpImgView, info);
+        if (likes != null) {
+            revampExtras.add(likes);
+        }
+
+        if (info.getServiceId() == ServiceList.YouTube.getServiceId()
+                && PreferenceManager.getDefaultSharedPreferences(activity)
+                .getBoolean(getString(R.string.revamp_dislikes_key), true)) {
+            revampExtras.add(RevampDislikes.fetch(info.getId())
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(dislikes -> {
+                        if (binding == null || dislikes < 0) {
+                            return;
+                        }
+                        binding.detailThumbsDownCountView.setText(
+                                Localization.shortCount(activity, dislikes));
+                        binding.detailThumbsDownCountView.setVisibility(View.VISIBLE);
+                        binding.detailThumbsDownImgView.setVisibility(View.VISIBLE);
+                        binding.detailThumbsDisabledView.setVisibility(View.GONE);
+                        if (likePill != null) {
+                            likePill.setVisibility(View.VISIBLE);
+                        }
+                    }, e -> { }));
+        }
+    }
+
+    private void revampOpenTab(final String tag) {
+        if (pageAdapter == null || binding == null) {
+            return;
+        }
+        final int pos = pageAdapter.getItemPositionByTitle(tag);
+        if (pos >= 0) {
+            binding.appBarLayout.setExpanded(false, true);
+            binding.viewPager.setCurrentItem(pos, true);
+        }
+    }
+
     private void revampOpenComments() {
         if (pageAdapter == null || binding == null) {
             return;
@@ -1686,6 +1765,7 @@ public final class VideoDetailFragment
                             ? View.VISIBLE : View.GONE);
         }
         revampLoadCommentsCard();
+        revampBindExtras(info);
 
         if (info.getDuration() > 0) {
             binding.detailDurationView.setText(Localization.getDurationString(info.getDuration()));

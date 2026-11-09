@@ -10,6 +10,7 @@ import androidx.fragment.app.Fragment;
 import com.grack.nanojson.JsonObject;
 import com.grack.nanojson.JsonStringWriter;
 
+import org.schabi.newpipe.revamp.RevampShortsFragment;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.LocalItem.LocalItemType;
 import org.schabi.newpipe.error.ErrorInfo;
@@ -165,7 +166,8 @@ public abstract class Tab {
         KIOSK(new KioskTab()),
         CHANNEL(new ChannelTab()),
         PLAYLIST(new PlaylistTab()),
-        FEEDGROUP(new FeedGroupTab());
+        FEEDGROUP(new FeedGroupTab()),
+        SHORTS(new RevampShortsTab());
 
         private final Tab tab;
 
@@ -179,6 +181,32 @@ public abstract class Tab {
 
         public Tab getTab() {
             return tab;
+        }
+    }
+
+    /** NewPipe Revamp: Shorts tab (grid of vertical YouTube Shorts). */
+    public static class RevampShortsTab extends Tab {
+        public static final int ID = 100;
+
+        @Override
+        public int getTabId() {
+            return ID;
+        }
+
+        @Override
+        public String getTabName(final Context context) {
+            return context.getString(R.string.revamp_tab_shorts);
+        }
+
+        @DrawableRes
+        @Override
+        public int getTabIconRes(final Context context) {
+            return R.drawable.ic_revamp_shorts;
+        }
+
+        @Override
+        public RevampShortsFragment getFragment(final Context context) {
+            return new RevampShortsFragment();
         }
     }
 

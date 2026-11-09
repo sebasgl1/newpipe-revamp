@@ -24,6 +24,7 @@ import com.evernote.android.state.State;
 
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
+import org.schabi.newpipe.revamp.RevampYouHeader;
 import org.schabi.newpipe.NewPipeDatabase;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.AppDatabase;
@@ -46,6 +47,7 @@ import org.schabi.newpipe.util.debounce.DebounceSaver;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
@@ -124,6 +126,23 @@ public final class BookmarkFragment extends BaseLocalListFragment<List<PlaylistL
         super.initViews(rootView, savedInstanceState);
 
         itemListAdapter.setUseItemHandle(true);
+    }
+
+    /** Revamp: history row, shortcuts and "Playlists" heading, like the YouTube "Tú" page. */
+    @Nullable
+    private RevampYouHeader revampHeader;
+
+    @Override
+    protected Supplier<View> getListHeaderSupplier() {
+        if (activity == null) {
+            return null;
+        }
+        if (revampHeader != null) {
+            revampHeader.dispose();
+        }
+        revampHeader = RevampYouHeader.create(activity, itemsList, getFM());
+        final View header = revampHeader.getView();
+        return () -> header;
     }
 
     @Override
@@ -208,6 +227,10 @@ public final class BookmarkFragment extends BaseLocalListFragment<List<PlaylistL
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        if (revampHeader != null) {
+            revampHeader.dispose();
+            revampHeader = null;
+        }
 
         if (disposables != null) {
             disposables.clear();

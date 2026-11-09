@@ -1,10 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="revamp_tab_home">Inicio</string>
+    <string name="revamp_tab_shorts">Shorts</string>
     <string name="revamp_tab_subscriptions">Suscripciones</string>
     <string name="revamp_tab_channels">Canales</string>
     <string name="revamp_tab_you">Tú</string>
     <string name="revamp_tab_history">Historial</string>
     <string name="revamp_more_actions">Más acciones</string>
     <string name="revamp_comments">Comentarios</string>
+    <string name="revamp_continue_watching">Seguir viendo</string>
+    <string name="revamp_see_all">Ver todo</string>
+    <string name="revamp_playlists">Playlists</string>
+    <string name="revamp_more">…más</string>
+
+    <string name="revamp_liked_playlist">Videos que me gustan</string>
+    <string name="revamp_liked_added">Añadido a Videos que me gustan</string>
+    <string name="revamp_liked_removed">Quitado de Videos que me gustan</string>
+
+    <string name="revamp_settings_category">NewPipe Revamp</string>
+    <string name="revamp_sponsorblock_title">SponsorBlock</string>
+    <string name="revamp_sponsorblock_summary">Salta patrocinios, intros, cierres y recordatorios de \"suscríbete\" (datos de la comunidad de sponsor.ajay.app)</string>
+    <string name="revamp_dislikes_title">Mostrar \"no me gusta\"</string>
+    <string name="revamp_dislikes_summary">Número estimado de \"no me gusta\" desde Return YouTube Dislike</string>
+    <string name="revamp_sponsor_skipped">Se saltó: %s</string>
+    <string name="revamp_sb_sponsor">patrocinio</string>
+    <string name="revamp_sb_selfpromo">autopromoción</string>
+    <string name="revamp_sb_interaction">recordatorio de suscribirse</string>
+    <string name="revamp_sb_intro">intro</string>
+    <string name="revamp_sb_outro">cierre</string>
+    <string name="revamp_sb_music">parte sin música</string>
+
+    <string name="revamp_player_settings">Ajustes del reproductor</string>
+    <string name="revamp_quality">Calidad</string>
+    <string name="revamp_speed">Velocidad</string>
+    <string name="revamp_captions">Subtítulos</string>
+    <string name="revamp_repeat">Repetir</string>
+    <string name="revamp_more_options">Más opciones</string>
 </resources>

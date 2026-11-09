@@ -230,6 +230,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
         binding.moreOptionsButton.setOnClickListener(
                 makeOnClickListener(this::onMoreOptionsClicked));
+        binding.revampSettingsButton.setOnClickListener(
+                makeOnClickListener(this::onRevampSettingsClicked));
         binding.share.setOnClickListener(makeOnClickListener(() -> {
             final PlayQueueItem currentItem = player.getCurrentItem();
             if (currentItem != null) {
@@ -305,6 +307,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.playNextButton.setOnClickListener(null);
 
         binding.moreOptionsButton.setOnClickListener(null);
+        binding.revampSettingsButton.setOnClickListener(null);
         binding.moreOptionsButton.setOnLongClickListener(null);
         binding.share.setOnClickListener(null);
         binding.share.setOnLongClickListener(null);
@@ -1567,6 +1570,49 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }
 
         return false;
+    }
+
+    /** NewPipe Revamp: one gear menu for quality, speed, captions and repeat. */
+    private void onRevampSettingsClicked() {
+        final PopupMenu menu = new PopupMenu(
+                new ContextThemeWrapper(context, R.style.DarkPopupMenu),
+                binding.revampSettingsButton);
+        final Menu m = menu.getMenu();
+        if (binding.qualityTextView.getVisibility() == View.VISIBLE) {
+            m.add(0, 1, 0, context.getString(R.string.revamp_quality) + "  ·  "
+                    + binding.qualityTextView.getText());
+        }
+        if (binding.playbackSpeed.getVisibility() == View.VISIBLE) {
+            m.add(0, 2, 1, context.getString(R.string.revamp_speed) + "  ·  "
+                    + binding.playbackSpeed.getText());
+        }
+        if (binding.captionTextView.getVisibility() != View.GONE) {
+            m.add(0, 3, 2, context.getString(R.string.revamp_captions) + "  ·  "
+                    + binding.captionTextView.getText());
+        }
+        m.add(0, 4, 3, context.getString(R.string.revamp_repeat));
+        m.add(0, 5, 4, context.getString(R.string.revamp_more_options));
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1:
+                    binding.qualityTextView.performClick();
+                    break;
+                case 2:
+                    binding.playbackSpeed.performClick();
+                    break;
+                case 3:
+                    binding.captionTextView.performClick();
+                    break;
+                case 4:
+                    binding.repeatButton.performClick();
+                    break;
+                default:
+                    binding.moreOptionsButton.performClick();
+                    break;
+            }
+            return true;
+        });
+        menu.show();
     }
 
     private void onMoreOptionsClicked() {

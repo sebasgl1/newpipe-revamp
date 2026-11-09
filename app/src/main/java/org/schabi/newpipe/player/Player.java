@@ -84,6 +84,7 @@ import com.google.android.exoplayer2.video.VideoSize;
 
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.revamp.RevampSponsorBlock;
 import org.schabi.newpipe.databinding.PlayerBinding;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
@@ -255,6 +256,8 @@ public final class Player implements PlaybackListener, Listener {
 
     @NonNull
     private final SerialDisposable progressUpdateDisposable = new SerialDisposable();
+    /** NewPipe Revamp: skips sponsor segments (SponsorBlock). */
+    private final RevampSponsorBlock revampSponsorBlock = new RevampSponsorBlock();
     @NonNull
     private final CompositeDisposable databaseUpdateDisposable = new CompositeDisposable();
     @NonNull
@@ -702,6 +705,7 @@ public final class Player implements PlaybackListener, Listener {
         saveStreamProgressState();
         setRecovery();
         stopActivityBinding();
+        revampSponsorBlock.release();
 
         destroyPlayer();
         unregisterBroadcastReceiver();
@@ -1010,6 +1014,12 @@ public final class Player implements PlaybackListener, Listener {
         if (isPrepared) {
             UIs.call(ui -> ui.onUpdateProgress(currentProgress, duration, bufferPercent));
             notifyProgressUpdateToListeners(currentProgress, duration, bufferPercent);
+            if (!isLive()) {
+                final long skipTo = revampSponsorBlock.check(context, currentProgress);
+                if (skipTo > 0) {
+                    seekTo(skipTo);
+                }
+            }
         }
     }
 
@@ -1917,6 +1927,7 @@ public final class Player implements PlaybackListener, Listener {
         if (DEBUG) {
             Log.d(TAG, "Playback - onMetadataChanged() called, playing: " + info.getName());
         }
+        revampSponsorBlock.load(context, info);
         if (exoPlayerIsNull()) {
             return;
         }

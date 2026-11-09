@@ -231,6 +231,8 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             return getString(R.string.revamp_tab_you);
         } else if (id == Tab.Type.HISTORY.getTabId()) {
             return getString(R.string.revamp_tab_history);
+        } else if (id == Tab.Type.SHORTS.getTabId()) {
+            return getString(R.string.revamp_tab_shorts);
         }
         return tab.getTabName(requireContext());
     }
