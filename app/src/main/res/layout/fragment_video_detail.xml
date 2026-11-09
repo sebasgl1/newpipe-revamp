@@ -178,6 +178,7 @@
                         android:paddingBottom="8dp"
                         android:textAppearance="?android:attr/textAppearanceLarge"
                         android:textSize="@dimen/video_item_detail_title_text_size"
+                        android:textStyle="bold"
                         tools:text="Lorem ipsum dolor sit amet, consectetur adipiscing elit sed a ultricies ex. Integer sit amet sodales risus. Duis non mi et urna pretium bibendum. Nunc eleifend est quis ipsum porttitor egestas. Sed facilisis, nisl quis eleifend pellentesque, orci metus egestas dolor, at accumsan eros metus quis libero." />
 
                     <ImageView
@@ -399,156 +400,87 @@
                         </RelativeLayout>
                     </RelativeLayout>
 
-                    <!-- CONTROLS -->
-                    <LinearLayout
-                        android:id="@+id/detail_control_panel"
+                    <!-- CONTROLS (Revamp: fila de "pastillas" desplazable, como la app de YouTube) -->
+                    <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:padding="@dimen/detail_control_padding">
+                        android:clipToPadding="false"
+                        android:paddingHorizontal="12dp"
+                        android:scrollbars="none">
 
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_playlist_append"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/add_to_playlist"
-                            android:drawableTop="@drawable/ic_playlist_add"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/controls_add_to_playlist_title"
-                            android:textSize="@dimen/detail_control_text_size" />
+                        <LinearLayout
+                            android:id="@+id/detail_control_panel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingVertical="8dp">
 
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_background"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/play_audio"
-                            android:drawableTop="@drawable/ic_headset"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/controls_background_title"
-                            android:textSize="@dimen/detail_control_text_size" />
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_playlist_append"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/add_to_playlist"
+                                android:drawableStart="@drawable/ic_playlist_add"
+                                android:text="@string/controls_add_to_playlist_title" />
 
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_popup"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/open_in_popup_mode"
-                            android:drawableTop="@drawable/ic_picture_in_picture"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/controls_popup_title"
-                            android:textSize="@dimen/detail_control_text_size" />
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_background"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/play_audio"
+                                android:drawableStart="@drawable/ic_headset"
+                                android:text="@string/controls_background_title" />
 
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_download"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/controls_download_desc"
-                            android:drawableTop="@drawable/ic_file_download"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/download"
-                            android:textSize="@dimen/detail_control_text_size" />
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_popup"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/open_in_popup_mode"
+                                android:drawableStart="@drawable/ic_picture_in_picture"
+                                android:text="@string/controls_popup_title" />
 
-                    </LinearLayout>
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_download"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/controls_download_desc"
+                                android:drawableStart="@drawable/ic_file_download"
+                                android:text="@string/download" />
 
-                    <!-- SECONDARY CONTROLS -->
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_share"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/share"
+                                android:drawableStart="@drawable/ic_share"
+                                android:text="@string/share" />
+
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_open_in_browser"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/open_in_browser"
+                                android:drawableStart="@drawable/ic_language"
+                                android:text="@string/open_in_browser" />
+
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_play_with_kodi"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/play_with_kodi_title"
+                                android:drawableStart="@drawable/ic_cast"
+                                android:text="@string/play_with_kodi_title" />
+
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_crash_the_player"
+                                style="@style/RevampPill"
+                                android:contentDescription="@string/crash_the_player"
+                                android:drawableStart="@drawable/ic_bug_report"
+                                android:text="@string/crash_the_player" />
+
+                        </LinearLayout>
+                    </HorizontalScrollView>
+
+                    <!-- vacío en este diseño: todos los botones están en la fila de arriba -->
                     <LinearLayout
                         android:id="@+id/detail_secondary_control_panel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="@dimen/detail_control_padding"
-                        android:paddingBottom="@dimen/detail_control_padding"
-                        android:visibility="gone"
-                        tools:visibility="visible">
-
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_share"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/share"
-                            android:drawableTop="@drawable/ic_share"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/share"
-                            android:textSize="@dimen/detail_control_text_size" />
-
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_open_in_browser"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/open_in_browser"
-                            android:drawableTop="@drawable/ic_language"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/open_in_browser"
-                            android:textSize="@dimen/detail_control_text_size" />
-
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_play_with_kodi"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/play_with_kodi_title"
-                            android:drawableTop="@drawable/ic_cast"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/play_with_kodi_title"
-                            android:textSize="@dimen/detail_control_text_size" />
-
-                        <org.schabi.newpipe.views.NewPipeTextView
-                            android:id="@+id/detail_controls_crash_the_player"
-                            android:layout_width="@dimen/detail_control_width"
-                            android:layout_height="@dimen/detail_control_height"
-                            android:layout_gravity="center_vertical"
-                            android:layout_weight="1"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:clickable="true"
-                            android:contentDescription="@string/crash_the_player"
-                            android:drawableTop="@drawable/ic_bug_report"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingVertical="@dimen/detail_control_padding"
-                            android:text="@string/crash_the_player"
-                            android:textSize="@dimen/detail_control_text_size" />
-
-                    </LinearLayout>
+                        android:visibility="gone" />
 
                     <View
                         android:id="@+id/detail_meta_info_separator"

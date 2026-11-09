@@ -22,9 +22,11 @@ import android.view.ViewGroup;
 import android.widget.RelativeLayout;
 
 import androidx.annotation.ColorInt;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
+import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentStatePagerAdapterMenuWorkaround;
@@ -90,7 +92,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         youtubeRestrictedModeEnabledKey = getString(R.string.youtube_restricted_mode_enabled);
         youtubeRestrictedModeEnabled = prefs.getBoolean(youtubeRestrictedModeEnabledKey, false);
         mainTabsPositionKey = getString(R.string.main_tabs_position_key);
-        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, false);
+        mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, true);
     }
 
     @Override
@@ -124,7 +126,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             setupTabs();
         }
 
-        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, false);
+        final boolean newMainTabsPosition = prefs.getBoolean(mainTabsPositionKey, true);
         if (mainTabsPositionBottom != newMainTabsPosition) {
             mainTabsPositionBottom = newMainTabsPosition;
             updateTabLayoutPosition();
@@ -208,10 +210,40 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             final TabLayout.Tab tabToSet = binding.mainTabLayout.getTabAt(i);
             if (tabToSet != null) {
                 final Tab tab = tabsList.get(i);
-                tabToSet.setIcon(tab.getTabIconRes(requireContext()));
+                tabToSet.setIcon(mainTabsPositionBottom
+                        ? bottomIcon(tab) : tab.getTabIconRes(requireContext()));
                 tabToSet.setContentDescription(tab.getTabName(requireContext()));
+                // Revamp: barra inferior como la de YouTube, con icono y nombre corto
+                tabToSet.setText(mainTabsPositionBottom ? bottomLabel(tab) : null);
             }
         }
+    }
+
+    private String bottomLabel(final Tab tab) {
+        final int id = tab.getTabId();
+        if (id == Tab.Type.DEFAULT_KIOSK.getTabId()) {
+            return getString(R.string.revamp_tab_home);
+        } else if (id == Tab.Type.FEED.getTabId()) {
+            return getString(R.string.revamp_tab_subscriptions);
+        } else if (id == Tab.Type.SUBSCRIPTIONS.getTabId()) {
+            return getString(R.string.revamp_tab_channels);
+        } else if (id == Tab.Type.BOOKMARKS.getTabId()) {
+            return getString(R.string.revamp_tab_you);
+        } else if (id == Tab.Type.HISTORY.getTabId()) {
+            return getString(R.string.revamp_tab_history);
+        }
+        return tab.getTabName(requireContext());
+    }
+
+    @DrawableRes
+    private int bottomIcon(final Tab tab) {
+        final int id = tab.getTabId();
+        if (id == Tab.Type.DEFAULT_KIOSK.getTabId()) {
+            return R.drawable.ic_home;
+        } else if (id == Tab.Type.BOOKMARKS.getTabId()) {
+            return R.drawable.ic_person;
+        }
+        return tab.getTabIconRes(requireContext());
     }
 
     private void updateTitleForTab(final int tabPosition) {
@@ -234,6 +266,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         final var pagerParams = (RelativeLayout.LayoutParams) viewPager.getLayoutParams();
 
         tabParams.removeRule(bottom ? ALIGN_PARENT_TOP : ALIGN_PARENT_BOTTOM);
+        // YouTube: barra inferior de 56dp con icono y texto
+        tabParams.height = bottom
+                ? (int) (56 * getResources().getDisplayMetrics().density)
+                : RelativeLayout.LayoutParams.WRAP_CONTENT;
         tabParams.addRule(bottom ? ALIGN_PARENT_BOTTOM : ALIGN_PARENT_TOP);
         pagerParams.removeRule(bottom ? BELOW : ABOVE);
         pagerParams.addRule(bottom ? ABOVE : BELOW, R.id.main_tab_layout);
@@ -250,10 +286,24 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
 
         @ColorInt final int iconColor = bottom
                 ? ThemeHelper.resolveColorFromAttr(requireContext(), android.R.attr.colorAccent)
-                : Color.WHITE;
+                : ThemeHelper.resolveColorFromAttr(requireContext(), R.attr.actionColor);
         tabLayout.setTabRippleColor(ColorStateList.valueOf(iconColor).withAlpha(32));
-        tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
-        tabLayout.setSelectedTabIndicatorColor(iconColor);
+        if (bottom) {
+            // seleccionado = color pleno; los demás atenuados, sin raya indicadora
+            final int dim = ColorUtils.setAlphaComponent(iconColor, 150);
+            final ColorStateList states = new ColorStateList(
+                    new int[][]{{android.R.attr.state_selected}, {}},
+                    new int[]{iconColor, dim});
+            tabLayout.setTabIconTint(states);
+            tabLayout.setTabTextColors(dim, iconColor);
+            tabLayout.setSelectedTabIndicatorColor(Color.TRANSPARENT);
+        } else {
+            tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
+            tabLayout.setSelectedTabIndicatorColor(iconColor);
+        }
+        if (!tabsList.isEmpty()) {
+            updateTabsIconAndDescription();
+        }
     }
 
     @Override

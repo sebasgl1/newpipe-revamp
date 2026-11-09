@@ -57,6 +57,16 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // Firma fija de NewPipe Revamp: así cada APK nuevo se instala encima del anterior.
+        create("revamp") {
+            storeFile = file("revamp.jks")
+            storePassword = "newpiperevamp"
+            keyAlias = "revamp"
+            keyPassword = "newpiperevamp"
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
@@ -72,6 +82,10 @@ configure<ApplicationExtension> {
         }
 
         release {
+            // NewPipe Revamp: paquete propio para instalarse junto al NewPipe oficial
+            applicationIdSuffix = ".revamp"
+            resValue("string", "app_name", "NewPipe Revamp")
+            signingConfig = signingConfigs.getByName("revamp")
             System.getProperty("packageSuffix")?.let { suffix ->
                 applicationIdSuffix = suffix
                 resValue("string", "app_name", "NewPipe $suffix")

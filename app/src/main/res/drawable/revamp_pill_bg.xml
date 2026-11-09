@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Botón tipo "pastilla" de la app de YouTube -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?attr/colorControlHighlight">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/revamp_chip_color" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+</ripple>

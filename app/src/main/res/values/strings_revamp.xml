@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NewPipe Revamp: textos de la interfaz estilo YouTube -->
+<resources>
+    <string name="revamp_tab_home">Home</string>
+    <string name="revamp_tab_subscriptions">Subscriptions</string>
+    <string name="revamp_tab_channels">Channels</string>
+    <string name="revamp_tab_you">You</string>
+    <string name="revamp_tab_history">History</string>
+    <string name="revamp_more_actions">More actions</string>
+</resources>

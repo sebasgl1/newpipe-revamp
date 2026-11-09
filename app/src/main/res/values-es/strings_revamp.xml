@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="revamp_tab_home">Inicio</string>
+    <string name="revamp_tab_subscriptions">Suscripciones</string>
+    <string name="revamp_tab_channels">Canales</string>
+    <string name="revamp_tab_you">Tú</string>
+    <string name="revamp_tab_history">Historial</string>
+    <string name="revamp_more_actions">Más acciones</string>
+</resources>
