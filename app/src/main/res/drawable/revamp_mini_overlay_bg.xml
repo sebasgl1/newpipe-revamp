@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Revamp: fondo del mini reproductor que deja ver el video (108dp a la izquierda) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="108dp">
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/windowBackground" />
+        </shape>
+    </item>
+</layer-list>

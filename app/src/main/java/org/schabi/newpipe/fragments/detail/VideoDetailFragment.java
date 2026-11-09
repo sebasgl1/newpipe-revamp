@@ -2021,6 +2021,11 @@ public final class VideoDetailFragment
     public void onProgressUpdate(final int currentProgress,
                                  final int duration,
                                  final int bufferPercent) {
+        // Revamp: thin red progress line under the mini player
+        if (binding != null && binding.revampOverlayProgress != null && duration > 0) {
+            binding.revampOverlayProgress.setProgress(
+                    (int) (1000L * currentProgress / duration));
+        }
         // Progress updates every second even if media is paused. It's useless until playing
         if (!player.isPlaying() || playQueue == null) {
             return;
@@ -2534,6 +2539,7 @@ public final class VideoDetailFragment
             bottomSheetBehavior.setPeekHeight(peekHeight);
             if (bottomSheetState == BottomSheetBehavior.STATE_COLLAPSED) {
                 binding.overlayLayout.setAlpha(MAX_OVERLAY_ALPHA);
+                binding.detailThumbnailRootLayout.post(() -> revampScaleVideo(0f));
             } else if (bottomSheetState == BottomSheetBehavior.STATE_EXPANDED) {
                 binding.overlayLayout.setAlpha(0);
                 setOverlayElementsClickable(false);
@@ -2658,10 +2664,34 @@ public final class VideoDetailFragment
             return;
         }
         binding.overlayLayout.setAlpha(Math.min(MAX_OVERLAY_ALPHA, 1 - slideOffset));
-        // These numbers are not special. They just do a cool transition
-        behavior.setTopAndBottomOffset(
-                (int) (-binding.detailThumbnailImageView.getHeight() * 2 * (1 - slideOffset) / 3));
+        // Revamp: instead of sliding the video away, shrink it into the mini player
+        // (like the YouTube app), so it keeps playing in the corner.
+        behavior.setTopAndBottomOffset(0);
         appBar.requestLayout();
+        revampScaleVideo(slideOffset);
+    }
+
+    /**
+     * Revamp: scales the video area from full width (offset 1) down to the 60dp-high
+     * mini player at the left of the overlay (offset 0).
+     */
+    private void revampScaleVideo(final float slideOffset) {
+        if (binding == null) {
+            return;
+        }
+        final View video = binding.detailThumbnailRootLayout;
+        final int height = video.getHeight();
+        if (height <= 0) {
+            return;
+        }
+        final float mini = getResources().getDimensionPixelSize(R.dimen.mini_player_height)
+                / (float) height;
+        final float t = Math.max(0f, Math.min(1f, slideOffset));
+        final float scale = Math.min(1f, mini + (1f - mini) * t);
+        video.setPivotX(0f);
+        video.setPivotY(0f);
+        video.setScaleX(scale);
+        video.setScaleY(scale);
     }
 
     private void setOverlayElementsClickable(final boolean enable) {

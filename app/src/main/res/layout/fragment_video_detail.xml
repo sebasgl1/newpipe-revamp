@@ -639,12 +639,14 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:alpha="0.9"
-        android:background="?attr/windowBackground">
+        android:background="@drawable/revamp_mini_overlay_bg">
 
+        <!-- Revamp: el video mismo se ve aquí (encogido); este botón solo recibe el toque -->
         <ImageButton
             android:id="@+id/overlay_thumbnail"
-            android:layout_width="62dp"
+            android:layout_width="108dp"
             android:layout_height="60dp"
+            android:alpha="0"
             android:layout_alignParentStart="true"
             android:background="@color/transparent_background_color"
             android:gravity="center_vertical"
@@ -653,12 +655,23 @@
             android:scaleType="fitCenter"
             tools:ignore="ContentDescription" />
 
+        <ProgressBar
+            android:id="@+id/revamp_overlay_progress"
+            style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_alignParentTop="true"
+            android:layout_marginTop="58dp"
+            android:max="1000"
+            android:progressDrawable="?progress_horizontal_drawable" />
+
         <LinearLayout
             android:id="@+id/overlay_metadata_layout"
             android:layout_width="match_parent"
             android:layout_height="60dp"
             android:layout_toStartOf="@+id/overlay_buttons_layout"
             android:layout_toEndOf="@+id/overlay_thumbnail"
+            android:paddingStart="10dp"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
