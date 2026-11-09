@@ -27,7 +27,6 @@ import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.InfoItem;
-import org.schabi.newpipe.extractor.Page;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.stream.VideoStream;
@@ -58,12 +57,32 @@ public class RevampShortsActivity extends AppCompatActivity {
     /** Handed over by {@link RevampShortsFragment} (no need to serialize the list). */
     static List<StreamInfoItem> pendingItems;
     static int pendingIndex;
-    static Page pendingNextPage;
 
     private final List<StreamInfoItem> items = new ArrayList<>();
-    @Nullable
-    private Page nextPage;
     private boolean loadingMore;
+
+    /**
+     * Opens the Shorts player on {@code selected}, with the other Shorts of {@code list}
+     * around it. When they run out, more come from the Shorts feed.
+     */
+    public static void open(@NonNull final android.content.Context context,
+                            @NonNull final List<? extends InfoItem> list,
+                            @NonNull final StreamInfoItem selected) {
+        final List<StreamInfoItem> shorts = new ArrayList<>();
+        int index = 0;
+        for (final InfoItem i : list) {
+            if (i instanceof StreamInfoItem && ((StreamInfoItem) i).isShortFormContent()
+                    || i == selected) {
+                if (i == selected) {
+                    index = shorts.size();
+                }
+                shorts.add((StreamInfoItem) i);
+            }
+        }
+        pendingItems = shorts;
+        pendingIndex = index;
+        context.startActivity(new android.content.Intent(context, RevampShortsActivity.class));
+    }
 
     private RecyclerView pager;
     private LinearLayoutManager layoutManager;
@@ -97,7 +116,6 @@ public class RevampShortsActivity extends AppCompatActivity {
             return;
         }
         items.addAll(pendingItems);
-        nextPage = pendingNextPage;
         final int start = Math.max(0, Math.min(pendingIndex, items.size() - 1));
         setContentView(R.layout.revamp_shorts_activity);
         getWindow().setStatusBarColor(android.graphics.Color.BLACK);
@@ -240,20 +258,28 @@ public class RevampShortsActivity extends AppCompatActivity {
     }
 
     private void loadMore() {
-        if (loadingMore || nextPage == null) {
+        final RevampShortsSource source = RevampShortsSource.get();
+        if (loadingMore || !source.hasMore()) {
             return;
         }
         loadingMore = true;
-        misc.add(ExtractorHelper.getMoreSearchItems(items.get(0).getServiceId(),
-                        RevampShortsFragment.QUERY, RevampShortsFragment.FILTER, "", nextPage)
+        misc.add(source.nextBatch(this)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(page -> {
+                .subscribe(list -> {
                     loadingMore = false;
-                    nextPage = page.hasNextPage() ? page.getNextPage() : null;
                     final int before = items.size();
-                    for (final InfoItem i : RevampShortsFragment.onlyShorts(page.getItems())) {
-                        items.add((StreamInfoItem) i);
+                    for (final StreamInfoItem i : list) {
+                        boolean seen = false;
+                        for (final StreamInfoItem old : items) {
+                            if (old.getUrl().equals(i.getUrl())) {
+                                seen = true;
+                                break;
+                            }
+                        }
+                        if (!seen) {
+                            items.add(i);
+                        }
                     }
                     if (pager.getAdapter() != null && items.size() > before) {
                         pager.getAdapter().notifyItemRangeInserted(before,

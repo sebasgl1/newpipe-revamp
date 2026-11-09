@@ -29,6 +29,7 @@ import org.schabi.newpipe.info_list.InfoListAdapter;
 import org.schabi.newpipe.info_list.ItemViewMode;
 import org.schabi.newpipe.info_list.dialog.InfoItemDialog;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.revamp.RevampShortsActivity;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.StateSaver;
 import org.schabi.newpipe.util.ThemeHelper;
@@ -375,6 +376,12 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
 
     protected void onStreamSelected(final StreamInfoItem selectedItem) {
         onItemSelected(selectedItem);
+        if (selectedItem.isShortFormContent()) {
+            // Revamp: Shorts open in the full-screen vertical Shorts player
+            RevampShortsActivity.open(requireContext(), infoListAdapter.getItemsList(),
+                    selectedItem);
+            return;
+        }
         NavigationHelper.openVideoDetailFragment(requireContext(), getFM(),
                 selectedItem.getServiceId(), selectedItem.getUrl(), selectedItem.getName(),
                 null, false);

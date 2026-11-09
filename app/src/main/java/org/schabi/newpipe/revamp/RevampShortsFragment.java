@@ -15,6 +15,8 @@ import org.schabi.newpipe.R;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.ListExtractor;
+import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.Page;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory;
@@ -36,10 +38,9 @@ import io.reactivex.rxjava3.core.Single;
  */
 public class RevampShortsFragment extends BaseListInfoFragment<InfoItem, SearchInfo> {
     static final String QUERY = "#shorts";
+    private static final String NEXT_PAGE = "revamp-shorts-next";
     static final List<String> FILTER =
             Collections.singletonList(YoutubeSearchQueryHandlerFactory.VIDEOS);
-    /** Shorts are at most 3 minutes long. */
-    private static final long MAX_SHORT_SECONDS = 180;
 
     public RevampShortsFragment() {
         super(UserAction.SEARCHED);
@@ -76,61 +77,38 @@ public class RevampShortsFragment extends BaseListInfoFragment<InfoItem, SearchI
         return lm;
     }
 
-    private static boolean isShort(final InfoItem item) {
-        if (!(item instanceof StreamInfoItem)) {
-            return false;
-        }
-        final StreamInfoItem s = (StreamInfoItem) item;
-        return s.isShortFormContent()
-                || s.getDuration() > 0 && s.getDuration() <= MAX_SHORT_SECONDS;
-    }
-
-    static List<InfoItem> onlyShorts(final List<InfoItem> items) {
-        final List<InfoItem> out = new ArrayList<>();
-        for (final InfoItem i : items) {
-            if (isShort(i)) {
-                out.add(i);
-            }
-        }
-        return out;
-    }
-
     @Override
     protected Single<SearchInfo> loadResult(final boolean forceLoad) {
-        return ExtractorHelper.searchFor(serviceId, QUERY, FILTER, "")
-                .map(info -> {
-                    info.setRelatedItems(onlyShorts(info.getRelatedItems()));
-                    return info;
-                });
+        final android.content.Context ctx = requireContext().getApplicationContext();
+        final RevampShortsSource source = RevampShortsSource.get();
+        return Single.defer(() -> {
+            source.reset();
+            return source.nextBatch(ctx);
+        }).map(list -> {
+            final SearchInfo info = new SearchInfo(serviceId,
+                    NewPipe.getService(serviceId).getSearchQHFactory()
+                            .fromQuery(QUERY, FILTER, ""), QUERY);
+            info.setRelatedItems(new ArrayList<InfoItem>(list));
+            if (source.hasMore()) {
+                info.setNextPage(new Page(NEXT_PAGE));
+            }
+            return info;
+        });
     }
 
     @Override
     protected Single<ListExtractor.InfoItemsPage<InfoItem>> loadMoreItemsLogic() {
-        return ExtractorHelper.getMoreSearchItems(serviceId, QUERY, FILTER, "", currentNextPage)
-                .map(page -> new ListExtractor.InfoItemsPage<>(onlyShorts(page.getItems()),
-                        page.getNextPage(), page.getErrors()));
+        final RevampShortsSource source = RevampShortsSource.get();
+        return source.nextBatch(requireContext())
+                .map(list -> new ListExtractor.InfoItemsPage<>(new ArrayList<InfoItem>(list),
+                        source.hasMore() ? new Page(NEXT_PAGE) : null,
+                        Collections.<Throwable>emptyList()));
     }
 
     @Override
     protected void onStreamSelected(final StreamInfoItem selectedItem) {
-        // Revamp: open the full-screen Shorts player (swipe up for the next one)
-        final List<StreamInfoItem> shorts = new ArrayList<>();
-        int index = 0;
-        for (final InfoItem i : infoListAdapter.getItemsList()) {
-            if (i instanceof StreamInfoItem) {
-                if (i == selectedItem) {
-                    index = shorts.size();
-                }
-                shorts.add((StreamInfoItem) i);
-            }
-        }
-        if (shorts.isEmpty()) {
-            super.onStreamSelected(selectedItem);
-            return;
-        }
-        RevampShortsActivity.pendingItems = shorts;
-        RevampShortsActivity.pendingIndex = index;
-        RevampShortsActivity.pendingNextPage = currentNextPage;
-        startActivity(new Intent(requireContext(), RevampShortsActivity.class));
+        // every item here is a real Short: open the full-screen Shorts player
+        RevampShortsActivity.open(requireContext(), infoListAdapter.getItemsList(),
+                selectedItem);
     }
 }
