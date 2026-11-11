@@ -35,35 +35,13 @@ jobs:
           cp app/build/outputs/apk/release/*.apk out/NewPipe-Revamp.apk
           ls -la out
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 1
-          name: NewPipe-Revamp
-          path: out/NewPipe-Revamp.apk
-
-  publicar:
-    needs: [apk]
-    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: arts
-      # Cada compilación queda como una versión nueva en Releases (no cuenta en el límite de espacio).
+      # Cada compilación queda como una versión nueva en Releases (sin artefactos de Actions).
       - name: Publicar versión en Releases
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          mkdir -p up
-          for d in arts/*/; do
-            n=$(basename "$d"); c=$(find "$d" -type f | wc -l)
-            if [ "$c" = 1 ]; then cp "$(find "$d" -type f)" up/
-            else (cd "$d" && zip -qr "$GITHUB_WORKSPACE/up/$n.zip" .); fi
-          done
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" up/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "$TAG" out/NewPipe-Revamp.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "NewPipe Revamp #${{ github.run_number }}" \
             --notes "Compilación automática del commit ${GITHUB_SHA::7} ($(date -u +%F))." --latest
