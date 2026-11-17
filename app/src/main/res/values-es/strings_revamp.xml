@@ -41,4 +41,5 @@
     <string name="revamp_more_options">Más opciones</string>
     <string name="revamp_back">Atrás</string>
     <string name="revamp_short_error">No se pudo reproducir este Short</string>
+    <string name="revamp_shorts_empty">No se encontraron Shorts. Suscríbete a canales que publiquen Shorts para ver más.</string>
 </resources>

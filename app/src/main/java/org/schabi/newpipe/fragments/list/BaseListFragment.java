@@ -29,7 +29,7 @@ import org.schabi.newpipe.info_list.InfoListAdapter;
 import org.schabi.newpipe.info_list.ItemViewMode;
 import org.schabi.newpipe.info_list.dialog.InfoItemDialog;
 import org.schabi.newpipe.util.NavigationHelper;
-import org.schabi.newpipe.revamp.RevampShortsActivity;
+import org.schabi.newpipe.revamp.RevampShortsPlayerFragment;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.StateSaver;
 import org.schabi.newpipe.util.ThemeHelper;
@@ -378,7 +378,7 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
         onItemSelected(selectedItem);
         if (selectedItem.isShortFormContent()) {
             // Revamp: Shorts open in the full-screen vertical Shorts player
-            RevampShortsActivity.open(requireContext(), infoListAdapter.getItemsList(),
+            RevampShortsPlayerFragment.open(requireActivity(), infoListAdapter.getItemsList(),
                     selectedItem);
             return;
         }

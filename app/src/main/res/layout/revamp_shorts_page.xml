@@ -52,7 +52,7 @@
         android:layout_width="84dp"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginBottom="110dp"
+        android:layout_marginBottom="72dp"
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
@@ -144,7 +144,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:layout_marginEnd="88dp"
-        android:layout_marginBottom="28dp"
+        android:layout_marginBottom="16dp"
         android:orientation="vertical"
         android:paddingHorizontal="14dp">
 

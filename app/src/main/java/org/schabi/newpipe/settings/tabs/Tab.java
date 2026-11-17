@@ -10,7 +10,7 @@ import androidx.fragment.app.Fragment;
 import com.grack.nanojson.JsonObject;
 import com.grack.nanojson.JsonStringWriter;
 
-import org.schabi.newpipe.revamp.RevampShortsFragment;
+import org.schabi.newpipe.revamp.RevampShortsPlayerFragment;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.LocalItem.LocalItemType;
 import org.schabi.newpipe.error.ErrorInfo;
@@ -205,8 +205,8 @@ public abstract class Tab {
         }
 
         @Override
-        public RevampShortsFragment getFragment(final Context context) {
-            return new RevampShortsFragment();
+        public RevampShortsPlayerFragment getFragment(final Context context) {
+            return RevampShortsPlayerFragment.newTab();
         }
     }
 

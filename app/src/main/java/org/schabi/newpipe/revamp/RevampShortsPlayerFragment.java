@@ -1,0 +1,701 @@
+package org.schabi.newpipe.revamp;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.PagerSnapHelper;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.exoplayer2.DefaultLoadControl;
+import com.google.android.exoplayer2.ExoPlayer;
+import com.google.android.exoplayer2.Player;
+import com.google.android.exoplayer2.audio.AudioAttributes;
+import com.google.android.exoplayer2.source.MediaSource;
+import com.google.android.exoplayer2.ui.StyledPlayerView;
+import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
+
+import org.schabi.newpipe.R;
+import org.schabi.newpipe.extractor.InfoItem;
+import org.schabi.newpipe.extractor.ServiceList;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
+import org.schabi.newpipe.extractor.stream.VideoStream;
+import org.schabi.newpipe.fragments.MainFragment;
+import org.schabi.newpipe.player.helper.PlayerDataSource;
+import org.schabi.newpipe.player.resolver.VideoPlaybackResolver;
+import org.schabi.newpipe.settings.tabs.Tab;
+import org.schabi.newpipe.settings.tabs.TabsManager;
+import org.schabi.newpipe.util.ExtractorHelper;
+import org.schabi.newpipe.util.ListHelper;
+import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.external_communication.ShareUtils;
+import org.schabi.newpipe.util.image.CoilHelper;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.disposables.CompositeDisposable;
+import io.reactivex.rxjava3.disposables.Disposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
+
+/**
+ * NewPipe Revamp: YouTube-style Shorts player, inside the app so the bottom navigation bar
+ * stays on screen. One Short per page, swipe up for the next one, each Short loops.
+ * <ul>
+ *     <li>As the "Shorts" tab it plays the Shorts feed, with the real navigation bar below.</li>
+ *     <li>Opened from another page (a channel, a search…) it plays that list of Shorts and
+ *     shows a copy of the navigation bar, which takes you back to the chosen tab.</li>
+ * </ul>
+ * The next Short is downloaded while the current one plays (two players take turns), and
+ * nothing plays unless this page is the one on screen.
+ */
+public class RevampShortsPlayerFragment extends Fragment {
+    private static final String ARG_STANDALONE = "standalone";
+
+    /** Handed over by {@link #open} (no need to serialize the list). */
+    private static List<StreamInfoItem> pendingItems;
+    private static int pendingIndex;
+
+    private final List<StreamInfoItem> items = new ArrayList<>();
+    private boolean standalone;
+    private int startIndex;
+    private boolean loadingMore;
+
+    private View content;
+    private RecyclerView pager;
+    private LinearLayoutManager layoutManager;
+    private View loadingView;
+    private View emptyView;
+    private VideoPlaybackResolver resolver;
+    private int current = -1;
+    @Nullable
+    private PageHolder currentHolder;
+    private Slot active;
+    private Slot spare;
+    private boolean userPaused;
+    private final CompositeDisposable pageExtras = new CompositeDisposable();
+    private final CompositeDisposable misc = new CompositeDisposable();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private final Runnable progressTick = new Runnable() {
+        @Override
+        public void run() {
+            if (currentHolder != null && active != null && active.player.getDuration() > 0) {
+                currentHolder.progress.setProgress((int) (1000L
+                        * active.player.getCurrentPosition() / active.player.getDuration()));
+            }
+            handler.postDelayed(this, 200);
+        }
+    };
+
+    /** The Shorts tab of the main page. */
+    @NonNull
+    public static RevampShortsPlayerFragment newTab() {
+        return new RevampShortsPlayerFragment();
+    }
+
+    /**
+     * Opens the Shorts player on {@code selected}, with the other Shorts of {@code list}
+     * around it. When they run out, more come from the Shorts feed.
+     */
+    public static void open(@NonNull final FragmentActivity activity,
+                            @NonNull final List<? extends InfoItem> list,
+                            @NonNull final StreamInfoItem selected) {
+        final List<StreamInfoItem> shorts = new ArrayList<>();
+        int index = 0;
+        for (final InfoItem i : list) {
+            if (i instanceof StreamInfoItem && ((StreamInfoItem) i).isShortFormContent()
+                    || i == selected) {
+                if (i == selected) {
+                    index = shorts.size();
+                }
+                shorts.add((StreamInfoItem) i);
+            }
+        }
+        pendingItems = shorts;
+        pendingIndex = index;
+        final RevampShortsPlayerFragment fragment = new RevampShortsPlayerFragment();
+        final Bundle args = new Bundle();
+        args.putBoolean(ARG_STANDALONE, true);
+        fragment.setArguments(args);
+        activity.getSupportFragmentManager().beginTransaction()
+                .setCustomAnimations(R.animator.custom_fade_in, R.animator.custom_fade_out,
+                        R.animator.custom_fade_in, R.animator.custom_fade_out)
+                .replace(R.id.fragment_holder, fragment)
+                .addToBackStack(null)
+                .commit();
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Two players that take turns
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private final class Slot {
+        final ExoPlayer player;
+        int pos = -1;
+        @Nullable
+        StreamInfo info;
+        @Nullable
+        Disposable loading;
+
+        Slot(final Context context) {
+            player = new ExoPlayer.Builder(context)
+                    .setLoadControl(new DefaultLoadControl.Builder()
+                            // start after 0.5 s of video instead of 2.5 s
+                            .setBufferDurationsMs(4000, 20000, 500, 1500)
+                            .build())
+                    .build();
+            player.setRepeatMode(Player.REPEAT_MODE_ONE);
+            player.addListener(new Player.Listener() {
+                @Override
+                public void onPlaybackStateChanged(final int state) {
+                    if (Slot.this == active && currentHolder != null) {
+                        currentHolder.spinner.setVisibility(
+                                state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+                    }
+                }
+
+                @Override
+                public void onRenderedFirstFrame() {
+                    if (Slot.this == active && currentHolder != null) {
+                        currentHolder.thumb.setVisibility(View.INVISIBLE);
+                    }
+                }
+            });
+        }
+
+        void load(final int position) {
+            if (position == pos) {
+                return;
+            }
+            pos = position;
+            info = null;
+            if (loading != null) {
+                loading.dispose();
+            }
+            player.stop();
+            player.clearMediaItems();
+            if (position < 0 || position >= items.size()) {
+                return;
+            }
+            final StreamInfoItem item = items.get(position);
+            loading = ExtractorHelper.getStreamInfo(item.getServiceId(), item.getUrl(), false)
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(result -> {
+                        if (position != pos || resolver == null) {
+                            return;
+                        }
+                        final MediaSource source = resolver.resolve(result);
+                        if (source == null) {
+                            onError();
+                            return;
+                        }
+                        info = result;
+                        player.setMediaSource(source);
+                        player.setPlayWhenReady(this == active && canPlay());
+                        player.prepare();
+                        if (this == active) {
+                            bindExtras(result);
+                        }
+                    }, e -> {
+                        if (position == pos) {
+                            onError();
+                        }
+                    });
+        }
+
+        private void onError() {
+            if (this == active && currentHolder != null && getContext() != null) {
+                currentHolder.spinner.setVisibility(View.GONE);
+                Toast.makeText(getContext(), R.string.revamp_short_error,
+                        Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        void release() {
+            if (loading != null) {
+                loading.dispose();
+            }
+            player.release();
+        }
+    }
+
+    /** Plays only while this page is the one on screen and the user did not pause. */
+    private boolean canPlay() {
+        return isResumed() && !userPaused;
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Lifecycle
+    //////////////////////////////////////////////////////////////////////////*/
+
+    @Override
+    public void onCreate(@Nullable final Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        standalone = getArguments() != null && getArguments().getBoolean(ARG_STANDALONE);
+        if (standalone && pendingItems != null) {
+            items.addAll(pendingItems);
+            startIndex = Math.max(0, Math.min(pendingIndex, items.size() - 1));
+            pendingItems = null;
+        }
+    }
+
+    @Override
+    public View onCreateView(@NonNull final LayoutInflater inflater,
+                             @Nullable final ViewGroup container,
+                             @Nullable final Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.revamp_shorts_fragment, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull final View view,
+                              @Nullable final Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        final Context ctx = requireContext();
+        content = view.findViewById(R.id.revamp_shorts_content);
+        loadingView = view.findViewById(R.id.revamp_shorts_loading);
+        emptyView = view.findViewById(R.id.revamp_shorts_empty);
+        view.findViewById(R.id.revamp_shorts_retry).setOnClickListener(v -> loadFirst());
+
+        final View back = view.findViewById(R.id.revamp_shorts_back);
+        back.setVisibility(standalone ? View.VISIBLE : View.GONE);
+        back.setOnClickListener(v -> getParentFragmentManager().popBackStack());
+        view.findViewById(R.id.revamp_shorts_search).setOnClickListener(v ->
+                NavigationHelper.openSearchFragment(
+                        requireActivity().getSupportFragmentManager(),
+                        ServiceList.YouTube.getServiceId(), ""));
+        if (standalone) {
+            buildNavBar(view.findViewById(R.id.revamp_shorts_navbar));
+        }
+
+        resolver = new VideoPlaybackResolver(ctx,
+                new PlayerDataSource(ctx, new DefaultBandwidthMeter.Builder(ctx).build()),
+                new VideoPlaybackResolver.QualityResolver() {
+                    @Override
+                    public int getDefaultResolutionIndex(final List<VideoStream> sorted) {
+                        return ListHelper.getDefaultResolutionIndex(ctx, sorted);
+                    }
+
+                    @Override
+                    public int getOverrideResolutionIndex(final List<VideoStream> sorted,
+                                                          final String quality) {
+                        return ListHelper.getResolutionIndex(ctx, sorted, quality);
+                    }
+                });
+        active = new Slot(ctx);
+        spare = new Slot(ctx);
+        current = -1;
+        currentHolder = null;
+
+        pager = view.findViewById(R.id.revamp_shorts_pager);
+        layoutManager = new LinearLayoutManager(ctx, LinearLayoutManager.VERTICAL, false);
+        pager.setLayoutManager(layoutManager);
+        pager.setItemViewCacheSize(3);
+        pager.setAdapter(new Adapter());
+        final PagerSnapHelper snap = new PagerSnapHelper();
+        snap.attachToRecyclerView(pager);
+        pager.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull final RecyclerView rv, final int state) {
+                if (state == RecyclerView.SCROLL_STATE_IDLE) {
+                    final View v = snap.findSnapView(layoutManager);
+                    if (v != null) {
+                        final int pos = layoutManager.getPosition(v);
+                        if (pos != RecyclerView.NO_POSITION) {
+                            select(pos);
+                        }
+                    }
+                }
+            }
+        });
+
+        if (items.isEmpty()) {
+            loadFirst();
+        } else {
+            final int start = Math.max(0, Math.min(current >= 0 ? current : startIndex,
+                    items.size() - 1));
+            layoutManager.scrollToPosition(start);
+            pager.post(() -> select(start));
+        }
+        handler.post(progressTick);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        RevampShortsChrome.enter(getActivity());
+        if (standalone) {
+            RevampMiniDock.setMainPage(getActivity(), content,
+                    (int) (56 * getResources().getDisplayMetrics().density));
+        }
+        if (active != null && currentHolder != null && !userPaused) {
+            if (active.info != null) {
+                active.player.play();
+            }
+            keepScreenOn(true);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (active != null) {
+            active.player.pause();
+        }
+        keepScreenOn(false);
+        RevampShortsChrome.exit(getActivity());
+        if (standalone) {
+            RevampMiniDock.clearMainPage(getActivity(), content);
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        handler.removeCallbacksAndMessages(null);
+        pageExtras.clear();
+        misc.clear();
+        if (active != null) {
+            active.release();
+            active = null;
+        }
+        if (spare != null) {
+            spare.release();
+            spare = null;
+        }
+        resolver = null;
+        currentHolder = null;
+        pager = null;
+        super.onDestroyView();
+    }
+
+    @Override
+    public void onDestroy() {
+        pageExtras.dispose();
+        misc.dispose();
+        super.onDestroy();
+    }
+
+    private void keepScreenOn(final boolean on) {
+        if (getActivity() == null) {
+            return;
+        }
+        if (on) {
+            getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getActivity().getWindow()
+                    .clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Copy of the navigation bar (Shorts opened from another page)
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private void buildNavBar(final LinearLayout bar) {
+        final Context ctx = bar.getContext();
+        final List<Tab> tabs = TabsManager.getManager(ctx).getTabs();
+        if (tabs.size() < 2) {
+            return;
+        }
+        bar.setVisibility(View.VISIBLE);
+        bar.removeAllViews();
+        final float dp = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < tabs.size(); i++) {
+            final Tab tab = tabs.get(i);
+            final boolean selected = tab.getTabId() == Tab.Type.SHORTS.getTabId();
+            final int color = selected ? Color.WHITE
+                    : ColorUtils.setAlphaComponent(Color.WHITE, 150);
+            final LinearLayout item = new LinearLayout(ctx);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            final TypedValue ripple = new TypedValue();
+            ctx.getTheme().resolveAttribute(
+                    android.R.attr.selectableItemBackgroundBorderless, ripple, true);
+            item.setBackgroundResource(ripple.resourceId);
+            item.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            final ImageView icon = new ImageView(ctx);
+            icon.setImageResource(RevampTabs.icon(ctx, tab));
+            icon.setColorFilter(color);
+            item.addView(icon, new LinearLayout.LayoutParams((int) (24 * dp), (int) (24 * dp)));
+            final TextView label = new TextView(ctx);
+            label.setText(RevampTabs.label(ctx, tab));
+            label.setTextColor(color);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            label.setSingleLine(true);
+            label.setPadding(0, (int) (4 * dp), 0, 0);
+            item.addView(label);
+            item.setContentDescription(tab.getTabName(ctx));
+            final int index = i;
+            item.setOnClickListener(v -> {
+                MainFragment.revampPendingTab = index;
+                NavigationHelper.gotoMainFragment(
+                        requireActivity().getSupportFragmentManager());
+            });
+            bar.addView(item);
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Loading
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private void loadFirst() {
+        loadingView.setVisibility(View.VISIBLE);
+        emptyView.setVisibility(View.GONE);
+        final RevampShortsSource source = RevampShortsSource.get();
+        source.reset();
+        misc.add(source.nextBatch(requireContext())
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(list -> {
+                    if (pager == null) {
+                        return;
+                    }
+                    loadingView.setVisibility(View.GONE);
+                    if (list.isEmpty()) {
+                        emptyView.setVisibility(View.VISIBLE);
+                        return;
+                    }
+                    items.clear();
+                    items.addAll(list);
+                    current = -1;
+                    if (pager.getAdapter() != null) {
+                        pager.getAdapter().notifyDataSetChanged();
+                    }
+                    layoutManager.scrollToPosition(0);
+                    pager.post(() -> select(0));
+                }, e -> {
+                    if (pager != null) {
+                        loadingView.setVisibility(View.GONE);
+                        emptyView.setVisibility(View.VISIBLE);
+                    }
+                }));
+    }
+
+    private void loadMore() {
+        final RevampShortsSource source = RevampShortsSource.get();
+        if (loadingMore || !source.hasMore()) {
+            return;
+        }
+        loadingMore = true;
+        misc.add(source.nextBatch(requireContext())
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(list -> {
+                    loadingMore = false;
+                    final int before = items.size();
+                    for (final StreamInfoItem i : list) {
+                        boolean seen = false;
+                        for (final StreamInfoItem old : items) {
+                            if (old.getUrl().equals(i.getUrl())) {
+                                seen = true;
+                                break;
+                            }
+                        }
+                        if (!seen) {
+                            items.add(i);
+                        }
+                    }
+                    if (pager != null && pager.getAdapter() != null && items.size() > before) {
+                        pager.getAdapter().notifyItemRangeInserted(before,
+                                items.size() - before);
+                    }
+                }, e -> loadingMore = false));
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Playback
+    //////////////////////////////////////////////////////////////////////////*/
+
+    /** Shows the Short at {@code pos} and starts preparing the one after it. */
+    private void select(final int pos) {
+        if (pager == null || active == null || pos == current
+                || pos < 0 || pos >= items.size()) {
+            return;
+        }
+        final RecyclerView.ViewHolder vh = pager.findViewHolderForAdapterPosition(pos);
+        if (!(vh instanceof PageHolder)) {
+            pager.post(() -> select(pos));
+            return;
+        }
+        final PageHolder old = currentHolder;
+        current = pos;
+        currentHolder = (PageHolder) vh;
+        userPaused = false;
+        pageExtras.clear();
+
+        // the spare player may already have this Short ready: swap them. Going back,
+        // swap too, so the Short we leave stays ready as "next".
+        if (spare.pos == pos || active.pos == pos + 1) {
+            final Slot t = active;
+            active = spare;
+            spare = t;
+        }
+        spare.player.pause();
+        spare.player.setAudioAttributes(AudioAttributes.DEFAULT, false);
+        // asking for audio focus also pauses a video playing in the mini player
+        active.player.setAudioAttributes(AudioAttributes.DEFAULT, true);
+
+        if (old != null) {
+            old.video.setPlayer(null);
+            old.thumb.setVisibility(View.VISIBLE);
+            old.paused.setVisibility(View.GONE);
+            old.progress.setProgress(0);
+        }
+        currentHolder.video.setPlayer(active.player);
+        currentHolder.paused.setVisibility(View.GONE);
+
+        if (active.pos == pos && active.info != null) {
+            active.player.seekTo(0);
+            active.player.setPlayWhenReady(canPlay());
+            currentHolder.spinner.setVisibility(
+                    active.player.getPlaybackState() == Player.STATE_BUFFERING
+                            ? View.VISIBLE : View.GONE);
+            bindExtras(active.info);
+        } else if (active.pos == pos) {
+            currentHolder.spinner.setVisibility(View.VISIBLE);
+        } else {
+            currentHolder.spinner.setVisibility(View.VISIBLE);
+            active.load(pos);
+        }
+        keepScreenOn(canPlay());
+
+        spare.load(pos + 1);
+        if (pos + 2 < items.size()) {
+            final StreamInfoItem later = items.get(pos + 2);
+            misc.add(ExtractorHelper.getStreamInfo(later.getServiceId(), later.getUrl(), false)
+                    .subscribeOn(Schedulers.io())
+                    .subscribe(i -> { }, e -> { }));
+        }
+        if (pos >= items.size() - 3) {
+            loadMore();
+        }
+    }
+
+    private void bindExtras(final StreamInfo info) {
+        final PageHolder holder = currentHolder;
+        if (holder == null || getContext() == null) {
+            return;
+        }
+        if (info.getLikeCount() >= 0) {
+            holder.likeCount.setText(Localization.shortCount(getContext(), info.getLikeCount()));
+        }
+        final Disposable likes = RevampLikes.bind(holder.like, holder.likeIcon, info);
+        if (likes != null) {
+            pageExtras.add(likes);
+        }
+        holder.comments.setOnClickListener(v -> {
+            userPaused = true;
+            active.player.pause();
+            NavigationHelper.openVideoDetail(requireContext(), info.getServiceId(),
+                    info.getUrl(), info.getName(), null, false);
+        });
+        holder.share.setOnClickListener(v -> ShareUtils.shareText(requireContext(),
+                info.getName(), info.getUrl(), info.getThumbnails()));
+    }
+
+    private void togglePause(final PageHolder holder) {
+        if (holder != currentHolder || active == null) {
+            return;
+        }
+        if (active.player.getPlayWhenReady()) {
+            userPaused = true;
+            active.player.pause();
+            holder.paused.setVisibility(View.VISIBLE);
+            keepScreenOn(false);
+        } else {
+            userPaused = false;
+            active.player.play();
+            holder.paused.setVisibility(View.GONE);
+            keepScreenOn(true);
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Pages
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private final class PageHolder extends RecyclerView.ViewHolder {
+        final ImageView thumb;
+        final StyledPlayerView video;
+        final ProgressBar spinner;
+        final ImageView paused;
+        final View like;
+        final ImageView likeIcon;
+        final TextView likeCount;
+        final View comments;
+        final View share;
+        final TextView channel;
+        final TextView title;
+        final ProgressBar progress;
+
+        PageHolder(final View v) {
+            super(v);
+            thumb = v.findViewById(R.id.revamp_short_thumb);
+            video = v.findViewById(R.id.revamp_short_video);
+            spinner = v.findViewById(R.id.revamp_short_loading);
+            paused = v.findViewById(R.id.revamp_short_paused);
+            like = v.findViewById(R.id.revamp_short_like);
+            likeIcon = v.findViewById(R.id.revamp_short_like_icon);
+            likeCount = v.findViewById(R.id.revamp_short_like_count);
+            comments = v.findViewById(R.id.revamp_short_comments);
+            share = v.findViewById(R.id.revamp_short_share);
+            channel = v.findViewById(R.id.revamp_short_channel);
+            title = v.findViewById(R.id.revamp_short_title);
+            progress = v.findViewById(R.id.revamp_short_progress);
+            v.setOnClickListener(x -> togglePause(this));
+        }
+    }
+
+    private final class Adapter extends RecyclerView.Adapter<PageHolder> {
+        @NonNull
+        @Override
+        public PageHolder onCreateViewHolder(@NonNull final ViewGroup parent, final int type) {
+            return new PageHolder(LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.revamp_shorts_page, parent, false));
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull final PageHolder h, final int position) {
+            final StreamInfoItem item = items.get(position);
+            h.thumb.setVisibility(View.VISIBLE);
+            CoilHelper.INSTANCE.loadThumbnail(h.thumb, item.getThumbnails());
+            h.channel.setText(item.getUploaderName() == null
+                    ? "" : "@" + item.getUploaderName());
+            h.title.setText(item.getName());
+            h.likeCount.setText("");
+            h.paused.setVisibility(View.GONE);
+            h.spinner.setVisibility(View.GONE);
+            h.progress.setProgress(0);
+        }
+
+        @Override
+        public int getItemCount() {
+            return items.size();
+        }
+    }
+}

@@ -10,7 +10,6 @@ import static com.google.android.material.tabs.TabLayout.INDICATOR_GRAVITY_TOP;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -22,11 +21,9 @@ import android.view.ViewGroup;
 import android.widget.RelativeLayout;
 
 import androidx.annotation.ColorInt;
-import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
-import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentStatePagerAdapterMenuWorkaround;
@@ -38,6 +35,8 @@ import com.google.android.material.tabs.TabLayout;
 import org.schabi.newpipe.BaseFragment;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.revamp.RevampMiniDock;
+import org.schabi.newpipe.revamp.RevampShortsChrome;
+import org.schabi.newpipe.revamp.RevampTabs;
 import org.schabi.newpipe.databinding.FragmentMainBinding;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
@@ -133,7 +132,16 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             updateTabLayoutPosition();
         }
         revampDockMiniPlayer();
+        if (revampPendingTab >= 0 && binding != null && pagerAdapter != null) {
+            if (revampPendingTab < pagerAdapter.getCount()) {
+                binding.pager.setCurrentItem(revampPendingTab, false);
+            }
+            revampPendingTab = -1;
+        }
     }
+
+    /** Revamp: tab to show next time this page appears (from the Shorts navigation bar). */
+    public static int revampPendingTab = -1;
 
     /** Revamp: tells the mini player to sit above the bottom navigation bar of this page. */
     private void revampDockMiniPlayer() {
@@ -158,7 +166,9 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-        RevampMiniDock.setMainPage(getActivity(), null, 0);
+        if (binding != null) {
+            RevampMiniDock.clearMainPage(getActivity(), binding.pager);
+        }
         binding = null;
     }
 
@@ -224,41 +234,14 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             if (tabToSet != null) {
                 final Tab tab = tabsList.get(i);
                 tabToSet.setIcon(mainTabsPositionBottom
-                        ? bottomIcon(tab) : tab.getTabIconRes(requireContext()));
+                        ? RevampTabs.icon(requireContext(), tab)
+                        : tab.getTabIconRes(requireContext()));
                 tabToSet.setContentDescription(tab.getTabName(requireContext()));
                 // Revamp: barra inferior como la de YouTube, con icono y nombre corto
-                tabToSet.setText(mainTabsPositionBottom ? bottomLabel(tab) : null);
+                tabToSet.setText(mainTabsPositionBottom
+                        ? RevampTabs.label(requireContext(), tab) : null);
             }
         }
-    }
-
-    private String bottomLabel(final Tab tab) {
-        final int id = tab.getTabId();
-        if (id == Tab.Type.DEFAULT_KIOSK.getTabId()) {
-            return getString(R.string.revamp_tab_home);
-        } else if (id == Tab.Type.FEED.getTabId()) {
-            return getString(R.string.revamp_tab_subscriptions);
-        } else if (id == Tab.Type.SUBSCRIPTIONS.getTabId()) {
-            return getString(R.string.revamp_tab_channels);
-        } else if (id == Tab.Type.BOOKMARKS.getTabId()) {
-            return getString(R.string.revamp_tab_you);
-        } else if (id == Tab.Type.HISTORY.getTabId()) {
-            return getString(R.string.revamp_tab_history);
-        } else if (id == Tab.Type.SHORTS.getTabId()) {
-            return getString(R.string.revamp_tab_shorts);
-        }
-        return tab.getTabName(requireContext());
-    }
-
-    @DrawableRes
-    private int bottomIcon(final Tab tab) {
-        final int id = tab.getTabId();
-        if (id == Tab.Type.DEFAULT_KIOSK.getTabId()) {
-            return R.drawable.ic_home;
-        } else if (id == Tab.Type.BOOKMARKS.getTabId()) {
-            return R.drawable.ic_person;
-        }
-        return tab.getTabIconRes(requireContext());
     }
 
     private void updateTitleForTab(final int tabPosition) {
@@ -305,13 +288,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         tabLayout.setTabRippleColor(ColorStateList.valueOf(iconColor).withAlpha(32));
         if (bottom) {
             // seleccionado = color pleno; los demás atenuados, sin raya indicadora
-            final int dim = ColorUtils.setAlphaComponent(iconColor, 150);
-            final ColorStateList states = new ColorStateList(
-                    new int[][]{{android.R.attr.state_selected}, {}},
-                    new int[]{iconColor, dim});
-            tabLayout.setTabIconTint(states);
-            tabLayout.setTabTextColors(dim, iconColor);
-            tabLayout.setSelectedTabIndicatorColor(Color.TRANSPARENT);
+            RevampShortsChrome.styleBottomBar(tabLayout, false);
         } else {
             tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
             tabLayout.setSelectedTabIndicatorColor(iconColor);

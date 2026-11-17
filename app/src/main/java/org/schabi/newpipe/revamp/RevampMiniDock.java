@@ -47,6 +47,14 @@ public final class RevampMiniDock {
         apply(activity);
     }
 
+    /** Forgets {@code page} if it is the one registered (it is going away). */
+    public static void clearMainPage(@Nullable final Activity activity,
+                                     @Nullable final View page) {
+        if (page != null && mainPager.get() == page) {
+            setMainPage(activity, null, 0);
+        }
+    }
+
     /** Called by the player: whether the mini player (or the open player) is showing. */
     public static void setMiniVisible(@Nullable final Activity activity, final boolean visible,
                                       final boolean expanded) {

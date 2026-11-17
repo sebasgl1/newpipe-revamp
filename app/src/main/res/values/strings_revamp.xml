@@ -46,4 +46,5 @@
     <string name="revamp_more_options">More options</string>
     <string name="revamp_back">Back</string>
     <string name="revamp_short_error">This Short could not be played</string>
+    <string name="revamp_shorts_empty">No Shorts found. Subscribe to channels that post Shorts to see more.</string>
 </resources>
