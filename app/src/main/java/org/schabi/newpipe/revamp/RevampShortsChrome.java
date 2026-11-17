@@ -92,7 +92,7 @@ public final class RevampShortsChrome {
                 .getRule(RelativeLayout.ALIGN_PARENT_BOTTOM) != 0;
     }
 
-    /** Colours of the bottom navigation bar: the app's colours, or black for Shorts. */
+    /* Colours of the bottom navigation bar: the app's colours, or black for Shorts. */
     public static void styleBottomBar(@NonNull final TabLayout bar, final boolean dark) {
         final Context ctx = bar.getContext();
         bar.setBackgroundColor(dark ? Color.BLACK
@@ -104,6 +104,8 @@ public final class RevampShortsChrome {
         bar.setTabIconTint(new ColorStateList(
                 new int[][]{{android.R.attr.state_selected}, {}}, new int[]{color, dim}));
         bar.setTabTextColors(dim, color);
-        bar.setSelectedTabIndicatorColor(Color.TRANSPARENT);
+        // Color.TRANSPARENT (0) means "no tint" for TabLayout and would show the white
+        // indicator line; a transparent white really hides it
+        bar.setSelectedTabIndicatorColor(0x00FFFFFF);
     }
 }

@@ -81,7 +81,7 @@ public final class RevampForYou {
         return prepared && !tasks.isEmpty();
     }
 
-    /** Next handful of recommendations. Does network and database work: call off the UI. */
+    /* Next handful of recommendations. Does network and database work: call off the UI. */
     @NonNull
     public synchronized List<StreamInfoItem> nextBatch(@NonNull final Context context,
                                                        final int service) {
@@ -159,7 +159,7 @@ public final class RevampForYou {
         prepared = true;
     }
 
-    /** Shuffles inside small windows so recent interests stay near the front. */
+    /* Shuffles inside small windows so recent interests stay near the front. */
     private static void shuffleKeepingRecentFirst(final List<Task> list) {
         for (int from = 0; from < list.size(); from += 4) {
             Collections.shuffle(list.subList(from, Math.min(list.size(), from + 4)));

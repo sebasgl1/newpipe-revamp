@@ -152,7 +152,7 @@ public final class VideoDetailFragment
     /** Revamp: loads the first comment for the comments card. */
     @Nullable
     private Disposable revampCommentsDisposable;
-    /** Revamp: local like + dislike count loaders. */
+    /* Revamp: local like + dislike count loaders. */
     private final CompositeDisposable revampExtras = new CompositeDisposable();
 
     public static final String KEY_SWITCHING_PLAYERS = "switching_players";
@@ -1098,10 +1098,11 @@ public final class VideoDetailFragment
                         avatar.setVisibility(View.GONE);
                     }
                     card.setVisibility(View.VISIBLE);
+                    revampShowRelatedUnderCard();
                 }, throwable -> card.setVisibility(View.GONE));
     }
 
-    /** Revamp: meta line under the title, local "like" and Return YouTube Dislike. */
+    /* Revamp: meta line under the title, local "like" and Return YouTube Dislike. */
     private void revampBindExtras(@NonNull final StreamInfo info) {
         revampExtras.clear();
         final View root = binding.getRoot();
@@ -1109,8 +1110,9 @@ public final class VideoDetailFragment
         final TextView meta = root.findViewById(R.id.revamp_meta_line);
         if (meta != null) {
             final StringBuilder text = new StringBuilder();
-            if (info.getViewCount() >= 0) {
-                text.append(Localization.localizeViewCount(activity, info.getViewCount()));
+            if (info.getViewCount() >= 0
+                    && binding.detailViewCountView.getText() != null) {
+                text.append(binding.detailViewCountView.getText());
             }
             final String date = Localization.relativeTimeOrTextual(activity,
                     info.getUploadDate(), info.getTextualUploadDate());
@@ -1163,6 +1165,22 @@ public final class VideoDetailFragment
         }
     }
 
+    /**
+     * The comments card already shows the first comment, so the list right under it starts on
+     * the related videos instead of repeating the comments (tapping the card opens them).
+     */
+    private void revampShowRelatedUnderCard() {
+        if (pageAdapter == null || binding == null || binding.relatedItemsLayout != null) {
+            return;
+        }
+        final int comments = pageAdapter.getItemPositionByTitle(COMMENTS_TAB_TAG);
+        final int related = pageAdapter.getItemPositionByTitle(RELATED_TAB_TAG);
+        if (comments >= 0 && related >= 0
+                && binding.viewPager.getCurrentItem() == comments) {
+            binding.viewPager.setCurrentItem(related, false);
+        }
+    }
+
     private void revampOpenTab(final String tag) {
         if (pageAdapter == null || binding == null) {
             return;
@@ -1175,14 +1193,7 @@ public final class VideoDetailFragment
     }
 
     private void revampOpenComments() {
-        if (pageAdapter == null || binding == null) {
-            return;
-        }
-        final int pos = pageAdapter.getItemPositionByTitle(COMMENTS_TAB_TAG);
-        if (pos >= 0) {
-            binding.appBarLayout.setExpanded(false, true);
-            binding.viewPager.setCurrentItem(pos, true);
-        }
+        revampOpenTab(COMMENTS_TAB_TAG);
     }
 
     public void scrollToComment(final CommentsInfoItem comment) {
@@ -2512,6 +2523,13 @@ public final class VideoDetailFragment
         if (bottomSheetState == BottomSheetBehavior.STATE_HIDDEN) {
             manageSpaceAtTheBottom(true);
         }
+        binding.detailThumbnailRootLayout.addOnLayoutChangeListener(
+                (v, l, t, r, b, ol, ot, or, ob) -> {
+                    if (b - t != ob - ot
+                            && bottomSheetState == BottomSheetBehavior.STATE_COLLAPSED) {
+                        revampScaleVideo(0f);
+                    }
+                });
         if (bottomSheetState != BottomSheetBehavior.STATE_HIDDEN) {
             manageSpaceAtTheBottom(false);
             bottomSheetBehavior.setPeekHeight(peekHeight);
@@ -2644,13 +2662,12 @@ public final class VideoDetailFragment
         }
         binding.overlayLayout.setAlpha(Math.min(MAX_OVERLAY_ALPHA, 1 - slideOffset));
         // Revamp: instead of sliding the video away, shrink it into the mini player
-        // (like the YouTube app), so it keeps playing in the corner.
-        behavior.setTopAndBottomOffset(0);
-        appBar.requestLayout();
+        // (like the YouTube app), so it keeps playing in the corner. The video is no longer
+        // inside the app bar, so the app bar does not need to move.
         revampScaleVideo(slideOffset);
     }
 
-    /**
+    /*
      * Revamp: scales the video area from full width (offset 1) down to the 60dp-high
      * mini player at the left of the overlay (offset 0).
      */

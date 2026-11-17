@@ -59,7 +59,7 @@ public final class RevampShortsSource {
         return !prepared || cursor < channels.size();
     }
 
-    /** Next handful of Shorts (runs the network calls; subscribe on a background thread). */
+    /* Next handful of Shorts (runs the network calls; subscribe on a background thread). */
     @NonNull
     public Single<List<StreamInfoItem>> nextBatch(@NonNull final Context context) {
         final Context app = context.getApplicationContext();

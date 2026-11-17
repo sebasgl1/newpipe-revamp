@@ -3,14 +3,10 @@
 <resources>
     <color name="yt_red">#FF0033</color>
     <color name="yt_black3">#0F0F0F</color>
-    <color name="yt_black1">#212121</color>
-    <color name="yt_black0">#282828</color>
     <color name="yt_chip_dark">#272727</color>
     <color name="yt_chip_light">#F2F2F2</color>
     <color name="yt_grey2">#AAAAAA</color>
     <color name="yt_grey5">#606060</color>
     <color name="yt_white">#FFFFFF</color>
-    <color name="yt_white3">#F1F1F1</color>
     <color name="yt_light_blue">#3EA6FF</color>
-    <color name="yt_dark_blue">#065FD4</color>
 </resources>

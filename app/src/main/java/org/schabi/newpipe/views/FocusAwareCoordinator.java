@@ -20,6 +20,7 @@ package org.schabi.newpipe.views;
 import android.content.Context;
 import android.graphics.Rect;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -30,9 +31,13 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.view.WindowInsetsCompat;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.revamp.RevampMiniDock;
 
 public final class FocusAwareCoordinator extends CoordinatorLayout {
     private final Rect childFocus = new Rect();
+    /** Revamp: the page that receives a touch made on its navigation bar (see below). */
+    @Nullable
+    private View revampTouchTarget;
 
     public FocusAwareCoordinator(@NonNull final Context context) {
         super(context);
@@ -46,6 +51,31 @@ public final class FocusAwareCoordinator extends CoordinatorLayout {
     public FocusAwareCoordinator(@NonNull final Context context,
                                  @Nullable final AttributeSet attrs, final int defStyleAttr) {
         super(context, attrs, defStyleAttr);
+    }
+
+    /**
+     * Revamp: when the mini player is docked above the bottom navigation bar, the player sheet
+     * lies over that bar. Touches on the bar are sent straight to the page so its buttons work.
+     */
+    @Override
+    public boolean dispatchTouchEvent(final MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            revampTouchTarget = RevampMiniDock.isOnNavigationBar(ev.getY(), getHeight())
+                    ? findViewById(R.id.fragment_holder) : null;
+        }
+        final View target = revampTouchTarget;
+        if (target == null) {
+            return super.dispatchTouchEvent(ev);
+        }
+        final MotionEvent copy = MotionEvent.obtain(ev);
+        copy.offsetLocation(getScrollX() - target.getLeft(), getScrollY() - target.getTop());
+        final boolean handled = target.dispatchTouchEvent(copy);
+        copy.recycle();
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            revampTouchTarget = null;
+        }
+        return handled;
     }
 
     @Override

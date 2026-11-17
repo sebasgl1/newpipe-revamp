@@ -19,7 +19,7 @@ import io.reactivex.rxjava3.core.Single;
 public final class RevampDislikes {
     private RevampDislikes() { }
 
-    /** Emits the dislike count of a YouTube video, or -1 if unknown. */
+    /* Emits the dislike count of a YouTube video, or -1 if unknown. */
     @NonNull
     public static Single<Long> fetch(@NonNull final String videoId) {
         return Single.fromCallable(() -> {

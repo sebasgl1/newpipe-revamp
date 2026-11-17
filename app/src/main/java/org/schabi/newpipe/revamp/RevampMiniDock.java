@@ -27,6 +27,8 @@ public final class RevampMiniDock {
     private static int navBarHeight;
     private static boolean miniVisible;
     private static float slide;
+    /** The mini player is docked above a navigation bar and not being opened. */
+    private static boolean dockedCollapsed;
 
     private RevampMiniDock() { }
 
@@ -47,7 +49,7 @@ public final class RevampMiniDock {
         apply(activity);
     }
 
-    /** Forgets {@code page} if it is the one registered (it is going away). */
+    /* Forgets {@code page} if it is the one registered (it is going away). */
     public static void clearMainPage(@Nullable final Activity activity,
                                      @Nullable final View page) {
         if (page != null && mainPager.get() == page) {
@@ -55,7 +57,7 @@ public final class RevampMiniDock {
         }
     }
 
-    /** Called by the player: whether the mini player (or the open player) is showing. */
+    /* Called by the player: whether the mini player (or the open player) is showing. */
     public static void setMiniVisible(@Nullable final Activity activity, final boolean visible,
                                       final boolean expanded) {
         miniVisible = visible;
@@ -63,7 +65,7 @@ public final class RevampMiniDock {
         apply(activity);
     }
 
-    /** Called while the player sheet is dragged: 0 = mini player, 1 = fully open. */
+    /* Called while the player sheet is dragged: 0 = mini player, 1 = fully open. */
     public static void setSlide(@Nullable final Activity activity, final float offset) {
         slide = Math.max(0f, Math.min(1f, offset));
         apply(activity);
@@ -93,9 +95,25 @@ public final class RevampMiniDock {
             setBottomMargin(pager, docked ? mini : 0);
         }
 
+        dockedCollapsed = docked && slide == 0f;
         sheet.setTranslationY(docked ? -navBarHeight * (1f - slide) : 0f);
         sheet.setClipBounds(docked && slide == 0f
                 ? new Rect(0, 0, Math.max(sheet.getWidth(), 100000), mini) : null);
+    }
+
+    /**
+     * Whether a touch at {@code y} (in the coordinates of the screen's root layout, whose
+     * height is {@code parentHeight}) lands on the navigation bar under the docked mini player.
+     * The player sheet covers that bar (only its top strip is drawn), so such touches must be
+     * handed to the page instead.
+     *
+     * @param y            vertical position of the touch
+     * @param parentHeight height of the root layout
+     * @return true if the touch belongs to the navigation bar
+     */
+    public static boolean isOnNavigationBar(final float y, final int parentHeight) {
+        return dockedCollapsed && miniVisible && navBarHeight > 0
+                && y >= parentHeight - navBarHeight;
     }
 
     private static void setBottomMargin(@NonNull final View view, final int margin) {

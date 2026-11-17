@@ -1,8 +1,11 @@
 package org.schabi.newpipe.info_list.holder;
 
+import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+
+import androidx.annotation.Nullable;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.InfoItem;
@@ -19,11 +22,14 @@ import org.schabi.newpipe.util.image.CoilHelper;
 public class StreamCardInfoItemHolder extends StreamInfoItemHolder {
     private final ImageView itemUploaderAvatarView;
     private final ImageView itemMoreButton;
+    @Nullable
+    private final View itemDetailsDot;
 
     public StreamCardInfoItemHolder(final InfoItemBuilder infoItemBuilder, final ViewGroup parent) {
         super(infoItemBuilder, R.layout.list_stream_card_item, parent);
         itemUploaderAvatarView = itemView.findViewById(R.id.itemUploaderAvatarView);
         itemMoreButton = itemView.findViewById(R.id.itemMoreButton);
+        itemDetailsDot = itemView.findViewById(R.id.itemDetailsDot);
     }
 
     @Override
@@ -34,6 +40,12 @@ public class StreamCardInfoItemHolder extends StreamInfoItemHolder {
             return;
         }
         final StreamInfoItem item = (StreamInfoItem) infoItem;
+
+        if (itemDetailsDot != null) {
+            itemDetailsDot.setVisibility(!TextUtils.isEmpty(itemUploaderView.getText())
+                    && !TextUtils.isEmpty(itemAdditionalDetails.getText())
+                    ? View.VISIBLE : View.GONE);
+        }
 
         if (itemUploaderAvatarView != null) {
             if (item.getUploaderAvatars() != null && !item.getUploaderAvatars().isEmpty()) {

@@ -17,7 +17,9 @@
         app:tabGravity="fill"
         app:tabInlineLabel="false"
         app:tabTextAppearance="@style/RevampBottomTabText"
-        app:tabMinWidth="60dp" />
+        app:tabMinWidth="60dp"
+        app:tabPaddingEnd="2dp"
+        app:tabPaddingStart="2dp" />
 
     <androidx.viewpager.widget.ViewPager
         android:id="@+id/pager"

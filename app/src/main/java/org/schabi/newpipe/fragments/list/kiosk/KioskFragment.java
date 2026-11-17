@@ -225,6 +225,31 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         }
     }
 
+    /**
+     * A kiosk object to carry the recommendations, made without downloading the kiosk, so
+     * "Para ti" still works (and loads faster) when YouTube's kiosk pages fail.
+     *
+     * @param service the service id
+     * @return an empty kiosk info
+     * @throws Exception if no kiosk can be created at all
+     */
+    private static KioskInfo revampEmptyKiosk(final int service) throws Exception {
+        final StreamingService s = NewPipe.getService(service);
+        Exception last = null;
+        for (final String id : s.getKioskList().getAvailableKiosks()) {
+            try {
+                // without fetching, the kiosk has no videos: that error is not shown
+                final KioskInfo info = KioskInfo.getInfo(
+                        s.getKioskList().getExtractorById(id, null));
+                info.getErrors().clear();
+                return info;
+            } catch (final Exception e) {
+                last = e;
+            }
+        }
+        throw last != null ? last : new ExtractionException("No kiosk");
+    }
+
     private void selectRevampKiosk(final String id) {
         final boolean forYouChip = RevampForYou.PAGE.equals(id);
         if (forYouChip ? revampForYou : !revampForYou && id.equals(kioskId)) {
@@ -279,16 +304,16 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
             final int service = serviceId;
             final String kioskUrl = url;
             return Single.fromCallable(() -> {
-                // a private copy of the kiosk (not the cached one) carries the recommendations;
-                // with no history yet, its own videos are shown instead
-                final KioskInfo info = KioskInfo.getInfo(NewPipe.getService(service), kioskUrl);
                 final RevampForYou source = RevampForYou.get();
                 source.reset();
                 final List<StreamInfoItem> items = source.nextBatch(ctx, service);
-                if (!items.isEmpty()) {
-                    info.setRelatedItems(items);
-                    info.setNextPage(source.hasMore() ? new Page(RevampForYou.PAGE) : null);
+                if (items.isEmpty()) {
+                    // no history yet (or offline): show the kiosk's own videos
+                    return KioskInfo.getInfo(NewPipe.getService(service), kioskUrl);
                 }
+                final KioskInfo info = revampEmptyKiosk(service);
+                info.setRelatedItems(items);
+                info.setNextPage(source.hasMore() ? new Page(RevampForYou.PAGE) : null);
                 return info;
             });
         }
