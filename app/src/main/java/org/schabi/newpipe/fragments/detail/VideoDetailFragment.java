@@ -12,7 +12,6 @@ import static org.schabi.newpipe.util.ExtractorHelper.showMetaInfoInTextView;
 import static org.schabi.newpipe.util.ListHelper.getUrlAndNonTorrentStreams;
 import static org.schabi.newpipe.util.NavigationHelper.openPlayQueue;
 
-import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
@@ -39,7 +38,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.RelativeLayout;
@@ -692,9 +690,7 @@ public final class VideoDetailFragment
         binding.detailControlsBackground.setOnTouchListener(controlsTouchListener);
         binding.detailControlsPopup.setOnTouchListener(controlsTouchListener);
 
-        revampSetupPinnedVideo();
         binding.appBarLayout.addOnOffsetChangedListener((layout, verticalOffset) -> {
-            revampPinVideo(verticalOffset);
             // prevent useless updates to tab layout visibility if nothing changed
             if (verticalOffset != lastAppBarVerticalOffset) {
                 lastAppBarVerticalOffset = verticalOffset;
@@ -1174,60 +1170,6 @@ public final class VideoDetailFragment
         if (pos >= 0) {
             binding.appBarLayout.setExpanded(false, true);
             binding.viewPager.setCurrentItem(pos, true);
-        }
-    }
-
-    /*//////////////////////////////////////////////////////////////////////////
-    // Revamp: the video stays on screen while the details and comments scroll
-    //////////////////////////////////////////////////////////////////////////*/
-
-    /** The direct child of the app bar that holds the player. */
-    @Nullable
-    private View revampVideoHolder() {
-        if (binding == null) {
-            return null;
-        }
-        View v = binding.detailThumbnailRootLayout;
-        while (v != null && v.getParent() != binding.appBarLayout) {
-            v = v.getParent() instanceof View ? (View) v.getParent() : null;
-        }
-        return v;
-    }
-
-    /**
-     * The app bar (video + title + buttons) scrolls up as a whole. To keep the video visible
-     * like in the YouTube app, the app bar stops scrolling while one video-height of it is
-     * still on screen, and the video is moved down by the scrolled amount so it stays at the
-     * top, drawn above the details that slide under it.
-     */
-    private void revampSetupPinnedVideo() {
-        final View holder = revampVideoHolder();
-        if (holder == null || !(binding.detailContentRootLayout.getLayoutParams()
-                instanceof AppBarLayout.LayoutParams)) {
-            return;
-        }
-        final AppBarLayout.LayoutParams params =
-                (AppBarLayout.LayoutParams) binding.detailContentRootLayout.getLayoutParams();
-        params.setScrollFlags(AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL
-                | AppBarLayout.LayoutParams.SCROLL_FLAG_EXIT_UNTIL_COLLAPSED);
-        binding.detailContentRootLayout.setLayoutParams(params);
-        holder.setTranslationZ(4 * getResources().getDisplayMetrics().density);
-        holder.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (binding != null && b - t != ob - ot) {
-                final int height = b - t;
-                binding.detailContentRootLayout.post(() -> {
-                    if (binding != null) {
-                        binding.detailContentRootLayout.setMinimumHeight(height);
-                    }
-                });
-            }
-        });
-    }
-
-    private void revampPinVideo(final int appBarOffset) {
-        final View holder = revampVideoHolder();
-        if (holder != null) {
-            holder.setTranslationY(-appBarOffset);
         }
     }
 
@@ -2200,19 +2142,7 @@ public final class VideoDetailFragment
      * */
     @Override
     public void onMoreOptionsLongClicked() {
-        final CoordinatorLayout.LayoutParams params =
-                (CoordinatorLayout.LayoutParams) binding.appBarLayout.getLayoutParams();
-        final AppBarLayout.Behavior behavior = (AppBarLayout.Behavior) params.getBehavior();
-        final ValueAnimator valueAnimator = ValueAnimator
-                .ofInt(0, -binding.playerPlaceholder.getHeight());
-        valueAnimator.setInterpolator(new DecelerateInterpolator());
-        valueAnimator.addUpdateListener(animation -> {
-            behavior.setTopAndBottomOffset((int) animation.getAnimatedValue());
-            binding.appBarLayout.requestLayout();
-        });
-        valueAnimator.setInterpolator(new DecelerateInterpolator());
-        valueAnimator.setDuration(500);
-        valueAnimator.start();
+        binding.appBarLayout.setExpanded(false, true);
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -2724,9 +2654,6 @@ public final class VideoDetailFragment
         // (like the YouTube app), so it keeps playing in the corner.
         behavior.setTopAndBottomOffset(0);
         appBar.requestLayout();
-        if (slideOffset < 1) {
-            revampPinVideo(0);
-        }
         revampScaleVideo(slideOffset);
     }
 
