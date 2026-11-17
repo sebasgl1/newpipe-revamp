@@ -235,6 +235,8 @@ class FeedLoadManager(private val context: Context) {
                         }
                     }
                     .filterIsInstance<StreamInfoItem>()
+                    // Revamp: do not store members-only / paid videos in the feed
+                    .filterNot { org.schabi.newpipe.revamp.RevampPaidFilter.isHidden(context, it) }
             }
 
             return Notification.createOnNext(

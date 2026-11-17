@@ -142,7 +142,8 @@ public final class RevampShortsSource {
                 final ChannelTabInfo info =
                         ExtractorHelper.getChannelTab(yt, tab, false).blockingGet();
                 for (final InfoItem i : info.getRelatedItems()) {
-                    if (i instanceof StreamInfoItem && out.size() < SHORTS_PER_CHANNEL) {
+                    if (i instanceof StreamInfoItem && out.size() < SHORTS_PER_CHANNEL
+                            && !RevampPaidFilter.isPaid(i)) {
                         final StreamInfoItem s = (StreamInfoItem) i;
                         if (s.getUploaderName() == null || s.getUploaderName().isEmpty()) {
                             s.setUploaderName(channel.getName());

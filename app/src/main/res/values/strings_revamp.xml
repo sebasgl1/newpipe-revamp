@@ -3,6 +3,9 @@
 <resources>
     <string name="revamp_sponsorblock_key" translatable="false">revamp_sponsorblock</string>
     <string name="revamp_dislikes_key" translatable="false">revamp_return_dislikes</string>
+    <string name="revamp_hide_paid_key" translatable="false">revamp_hide_paid</string>
+    <string name="revamp_hide_paid_title">Hide paid videos</string>
+    <string name="revamp_hide_paid_summary">Do not show members-only or paid videos, which cannot be played here</string>
 
     <string name="revamp_tab_home">Home</string>
     <string name="revamp_for_you">For you</string>

@@ -19,6 +19,8 @@
     <string name="revamp_liked_removed">Quitado de Videos que me gustan</string>
 
     <string name="revamp_settings_category">NewPipe Revamp</string>
+    <string name="revamp_hide_paid_title">Ocultar videos de pago</string>
+    <string name="revamp_hide_paid_summary">No mostrar videos solo para miembros o de pago, que aquí no se pueden reproducir</string>
     <string name="revamp_sponsorblock_title">SponsorBlock</string>
     <string name="revamp_sponsorblock_summary">Salta patrocinios, intros, cierres y recordatorios de \"suscríbete\" (datos de la comunidad de sponsor.ajay.app)</string>
     <string name="revamp_dislikes_title">Mostrar \"no me gusta\"</string>

@@ -28,6 +28,7 @@ import org.schabi.newpipe.info_list.holder.PlaylistGridInfoItemHolder;
 import org.schabi.newpipe.info_list.holder.PlaylistInfoItemHolder;
 import org.schabi.newpipe.info_list.holder.PlaylistMiniInfoItemHolder;
 import org.schabi.newpipe.info_list.holder.RevampShortInfoItemHolder;
+import org.schabi.newpipe.revamp.RevampPaidFilter;
 import org.schabi.newpipe.info_list.holder.StreamCardInfoItemHolder;
 import org.schabi.newpipe.info_list.holder.StreamGridInfoItemHolder;
 import org.schabi.newpipe.info_list.holder.StreamInfoItemHolder;
@@ -131,10 +132,13 @@ public class InfoListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
         this.itemMode = itemViewMode;
     }
 
-    public void addInfoItemList(@Nullable final List<? extends InfoItem> data) {
-        if (data == null) {
+    public void addInfoItemList(@Nullable final List<? extends InfoItem> rawData) {
+        if (rawData == null) {
             return;
         }
+        // Revamp: leave out members-only / paid videos when the setting is on
+        final List<? extends InfoItem> data =
+                RevampPaidFilter.filter(infoItemBuilder.getContext(), rawData);
         if (DEBUG) {
             Log.d(TAG, "addInfoItemList() before > infoItemList.size() = "
                     + infoItemList.size() + ", data.size() = " + data.size());

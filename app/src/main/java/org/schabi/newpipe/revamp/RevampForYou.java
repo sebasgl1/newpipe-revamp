@@ -196,7 +196,7 @@ public final class RevampForYou {
         final List<StreamInfoItem> fresh = new ArrayList<>();
         for (final InfoItem i : found) {
             if (i instanceof StreamInfoItem && !((StreamInfoItem) i).isShortFormContent()
-                    && !skip.contains(i.getUrl())) {
+                    && !RevampPaidFilter.isPaid(i) && !skip.contains(i.getUrl())) {
                 fresh.add((StreamInfoItem) i);
             }
         }

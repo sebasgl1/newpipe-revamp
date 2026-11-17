@@ -451,62 +451,53 @@
                                     android:textStyle="bold"
                                     android:visibility="gone" />
                             </LinearLayout>
-
-                            <org.schabi.newpipe.views.NewPipeTextView
-                                android:id="@+id/detail_controls_playlist_append"
-                                style="@style/RevampPill"
-                                android:contentDescription="@string/add_to_playlist"
-                                android:drawableStart="@drawable/ic_playlist_add"
-                                android:text="@string/controls_add_to_playlist_title" />
-
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_background"
-                                style="@style/RevampPill"
+                                style="@style/RevampIconPill"
                                 android:contentDescription="@string/play_audio"
-                                android:drawableStart="@drawable/ic_headset"
-                                android:text="@string/controls_background_title" />
+                                android:drawableStart="@drawable/ic_headset" />
 
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_popup"
-                                style="@style/RevampPill"
+                                style="@style/RevampIconPill"
                                 android:contentDescription="@string/open_in_popup_mode"
-                                android:drawableStart="@drawable/ic_picture_in_picture"
-                                android:text="@string/controls_popup_title" />
+                                android:drawableStart="@drawable/ic_picture_in_picture" />
 
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_download"
-                                style="@style/RevampPill"
+                                style="@style/RevampIconPill"
                                 android:contentDescription="@string/controls_download_desc"
-                                android:drawableStart="@drawable/ic_file_download"
-                                android:text="@string/download" />
+                                android:drawableStart="@drawable/ic_file_download" />
+
+                            <org.schabi.newpipe.views.NewPipeTextView
+                                android:id="@+id/detail_controls_playlist_append"
+                                style="@style/RevampIconPill"
+                                android:contentDescription="@string/add_to_playlist"
+                                android:drawableStart="@drawable/ic_playlist_add" />
 
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_share"
-                                style="@style/RevampPill"
+                                style="@style/RevampIconPill"
                                 android:contentDescription="@string/share"
-                                android:drawableStart="@drawable/ic_share"
-                                android:text="@string/share" />
+                                android:drawableStart="@drawable/ic_share" />
 
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_open_in_browser"
-                                style="@style/RevampPill"
+                                style="@style/RevampIconPill"
                                 android:contentDescription="@string/open_in_browser"
-                                android:drawableStart="@drawable/ic_language"
-                                android:text="@string/open_in_browser" />
+                                android:drawableStart="@drawable/ic_language" />
 
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_play_with_kodi"
-                                style="@style/RevampPill"
+                                style="@style/RevampIconPill"
                                 android:contentDescription="@string/play_with_kodi_title"
-                                android:drawableStart="@drawable/ic_cast"
-                                android:text="@string/play_with_kodi_title" />
+                                android:drawableStart="@drawable/ic_cast" />
 
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_crash_the_player"
-                                style="@style/RevampPill"
+                                style="@style/RevampIconPill"
                                 android:contentDescription="@string/crash_the_player"
-                                android:drawableStart="@drawable/ic_bug_report"
-                                android:text="@string/crash_the_player" />
+                                android:drawableStart="@drawable/ic_bug_report" />
 
                         </LinearLayout>
                     </HorizontalScrollView>
