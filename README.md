@@ -18,6 +18,7 @@
 - **Mini reproductor** estilo YouTube: al bajar el video se encoge a la esquina y sigue reproduciéndose, con línea roja de progreso.
 
 ## Funciones nuevas
+- **Para ti**: recomendaciones locales en Inicio según tus búsquedas recientes y lo que has visto (sin cuenta de Google).
 - **SponsorBlock**: salta patrocinios, intros, cierres y recordatorios de suscribirse.
 - **Return YouTube Dislike**: muestra el número estimado de "no me gusta".
 - **Me gusta local**: 👍 guarda el video en la playlist local "Videos que me gustan".

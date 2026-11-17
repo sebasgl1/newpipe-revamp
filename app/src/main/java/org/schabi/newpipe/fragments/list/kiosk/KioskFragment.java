@@ -30,6 +30,7 @@ import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.ListExtractor;
 import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.Page;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.StreamingService;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
@@ -43,9 +44,11 @@ import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.KioskTranslator;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.ThemeHelper;
+import org.schabi.newpipe.revamp.RevampForYou;
 import org.schabi.newpipe.revamp.RevampHistoryShelf;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -57,6 +60,9 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
     String kioskTranslatedName;
     @State
     ContentCountry contentCountry;
+    /** Revamp: Inicio shows the local "Para ti" recommendations instead of a kiosk. */
+    @State
+    boolean revampForYou = false;
 
     /*//////////////////////////////////////////////////////////////////////////
     // Views
@@ -94,6 +100,13 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         kioskTranslatedName = KioskTranslator.getTranslatedKioskName(kioskId, activity);
         name = kioskTranslatedName;
         contentCountry = Localization.getPreferredContentCountry(requireContext());
+        if (savedInstanceState == null && useAsFrontPage) {
+            revampForYou = true; // Inicio opens on "Para ti", like the YouTube app
+        }
+    }
+
+    private String revampTitle() {
+        return revampForYou ? getString(R.string.revamp_for_you) : kioskTranslatedName;
     }
 
     @Override
@@ -104,7 +117,7 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         }
         if (useAsFrontPage && activity != null) {
             try {
-                setTitle(kioskTranslatedName);
+                setTitle(revampTitle());
             } catch (final Exception e) {
                 showSnackBarError(new ErrorInfo(e, UserAction.UI_ERROR, "Setting kiosk title"));
             }
@@ -173,6 +186,9 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         } catch (final ExtractionException e) {
             ids.clear();
         }
+        if (useAsFrontPage) {
+            ids.add(0, RevampForYou.PAGE); // "Para ti" chip
+        }
         if (ids.size() < 2) {
             scroll.setVisibility(View.GONE);
             return;
@@ -184,9 +200,12 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         final int bg = ThemeHelper.resolveColorFromAttr(ctx, android.R.attr.windowBackground);
         final int chip = ThemeHelper.resolveColorFromAttr(ctx, R.attr.revamp_chip_color);
         for (final String id : ids) {
-            final boolean selected = id.equals(kioskId);
+            final boolean forYouChip = RevampForYou.PAGE.equals(id);
+            final boolean selected = forYouChip ? revampForYou
+                    : !revampForYou && id.equals(kioskId);
             final TextView view = new TextView(ctx);
-            view.setText(KioskTranslator.getTranslatedKioskName(id, ctx));
+            view.setText(forYouChip ? ctx.getString(R.string.revamp_for_you)
+                    : KioskTranslator.getTranslatedKioskName(id, ctx));
             view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             view.setTypeface(Typeface.DEFAULT_BOLD);
             view.setGravity(Gravity.CENTER);
@@ -207,19 +226,24 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
     }
 
     private void selectRevampKiosk(final String id) {
-        if (id.equals(kioskId)) {
+        final boolean forYouChip = RevampForYou.PAGE.equals(id);
+        if (forYouChip ? revampForYou : !revampForYou && id.equals(kioskId)) {
             return;
         }
-        try {
-            url = NewPipe.getService(serviceId).getKioskList()
-                    .getListLinkHandlerFactoryByType(id).fromId(id).getUrl();
-        } catch (final ExtractionException e) {
-            showSnackBarError(new ErrorInfo(e, UserAction.REQUESTED_KIOSK, "Switching kiosk"));
-            return;
+        if (!forYouChip) {
+            try {
+                url = NewPipe.getService(serviceId).getKioskList()
+                        .getListLinkHandlerFactoryByType(id).fromId(id).getUrl();
+            } catch (final ExtractionException e) {
+                showSnackBarError(
+                        new ErrorInfo(e, UserAction.REQUESTED_KIOSK, "Switching kiosk"));
+                return;
+            }
+            kioskId = id;
+            kioskTranslatedName = KioskTranslator.getTranslatedKioskName(id, requireContext());
         }
-        kioskId = id;
-        kioskTranslatedName = KioskTranslator.getTranslatedKioskName(id, requireContext());
-        name = kioskTranslatedName;
+        revampForYou = forYouChip;
+        name = revampTitle();
         if (currentWorker != null) {
             currentWorker.dispose();
         }
@@ -250,11 +274,40 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
     @Override
     public Single<KioskInfo> loadResult(final boolean forceReload) {
         contentCountry = Localization.getPreferredContentCountry(requireContext());
+        if (revampForYou) {
+            final Context ctx = requireContext().getApplicationContext();
+            final int service = serviceId;
+            final String kioskUrl = url;
+            return Single.fromCallable(() -> {
+                // a private copy of the kiosk (not the cached one) carries the recommendations;
+                // with no history yet, its own videos are shown instead
+                final KioskInfo info = KioskInfo.getInfo(NewPipe.getService(service), kioskUrl);
+                final RevampForYou source = RevampForYou.get();
+                source.reset();
+                final List<StreamInfoItem> items = source.nextBatch(ctx, service);
+                if (!items.isEmpty()) {
+                    info.setRelatedItems(items);
+                    info.setNextPage(source.hasMore() ? new Page(RevampForYou.PAGE) : null);
+                }
+                return info;
+            });
+        }
         return ExtractorHelper.getKioskInfo(serviceId, url, forceReload);
     }
 
     @Override
     public Single<ListExtractor.InfoItemsPage<StreamInfoItem>> loadMoreItemsLogic() {
+        if (currentNextPage != null && RevampForYou.PAGE.equals(currentNextPage.getUrl())) {
+            final Context ctx = requireContext().getApplicationContext();
+            final int service = serviceId;
+            return Single.fromCallable(() -> {
+                final RevampForYou source = RevampForYou.get();
+                final List<StreamInfoItem> items = source.nextBatch(ctx, service);
+                return new ListExtractor.InfoItemsPage<>(items,
+                        source.hasMore() ? new Page(RevampForYou.PAGE) : null,
+                        Collections.<Throwable>emptyList());
+            });
+        }
         return ExtractorHelper.getMoreKioskItems(serviceId, url, currentNextPage);
     }
 
@@ -266,8 +319,8 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
     public void handleResult(@NonNull final KioskInfo result) {
         super.handleResult(result);
 
-        name = kioskTranslatedName;
-        setTitle(kioskTranslatedName);
+        name = revampTitle();
+        setTitle(revampTitle());
         setupRevampChips(getView());
     }
 

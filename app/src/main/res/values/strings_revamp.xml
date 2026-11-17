@@ -5,6 +5,7 @@
     <string name="revamp_dislikes_key" translatable="false">revamp_return_dislikes</string>
 
     <string name="revamp_tab_home">Home</string>
+    <string name="revamp_for_you">For you</string>
     <string name="revamp_tab_shorts">Shorts</string>
     <string name="revamp_tab_subscriptions">Subscriptions</string>
     <string name="revamp_tab_channels">Channels</string>
