@@ -37,6 +37,7 @@ import com.google.android.material.tabs.TabLayout;
 
 import org.schabi.newpipe.BaseFragment;
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.revamp.RevampMiniDock;
 import org.schabi.newpipe.databinding.FragmentMainBinding;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
@@ -131,6 +132,17 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             mainTabsPositionBottom = newMainTabsPosition;
             updateTabLayoutPosition();
         }
+        revampDockMiniPlayer();
+    }
+
+    /** Revamp: tells the mini player to sit above the bottom navigation bar of this page. */
+    private void revampDockMiniPlayer() {
+        if (binding == null) {
+            return;
+        }
+        RevampMiniDock.setMainPage(getActivity(),
+                mainTabsPositionBottom ? binding.pager : null,
+                (int) (56 * getResources().getDisplayMetrics().density));
     }
 
     @Override
@@ -146,6 +158,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        RevampMiniDock.setMainPage(getActivity(), null, 0);
         binding = null;
     }
 
@@ -306,6 +319,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         if (!tabsList.isEmpty()) {
             updateTabsIconAndDescription();
         }
+        revampDockMiniPlayer();
     }
 
     @Override

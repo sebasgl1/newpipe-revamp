@@ -120,6 +120,7 @@ import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.revamp.RevampDislikes;
 import org.schabi.newpipe.revamp.RevampLikes;
+import org.schabi.newpipe.revamp.RevampMiniDock;
 import org.schabi.newpipe.revamp.RevampSubscribeButton;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
@@ -2492,21 +2493,9 @@ public final class VideoDetailFragment
      * @param showMore whether main fragment should be expanded or not
      */
     private void manageSpaceAtTheBottom(final boolean showMore) {
-        final int peekHeight = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
-        final ViewGroup holder = requireActivity().findViewById(R.id.fragment_holder);
-        final int newBottomPadding;
-        if (showMore) {
-            newBottomPadding = 0;
-        } else {
-            newBottomPadding = peekHeight;
-        }
-        if (holder.getPaddingBottom() == newBottomPadding) {
-            return;
-        }
-        holder.setPadding(holder.getPaddingLeft(),
-                holder.getPaddingTop(),
-                holder.getPaddingRight(),
-                newBottomPadding);
+        // Revamp: the mini player docks above the navigation bar on the main page
+        RevampMiniDock.setMiniVisible(getActivity(), !showMore,
+                bottomSheetState == BottomSheetBehavior.STATE_EXPANDED);
     }
 
     private void setupBottomPlayer() {
@@ -2520,6 +2509,9 @@ public final class VideoDetailFragment
         updateBottomSheetState(lastStableBottomSheetState);
 
         final int peekHeight = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
+        if (bottomSheetState == BottomSheetBehavior.STATE_HIDDEN) {
+            manageSpaceAtTheBottom(true);
+        }
         if (bottomSheetState != BottomSheetBehavior.STATE_HIDDEN) {
             manageSpaceAtTheBottom(false);
             bottomSheetBehavior.setPeekHeight(peekHeight);
@@ -2599,6 +2591,7 @@ public final class VideoDetailFragment
 
             @Override
             public void onSlide(@NonNull final View bottomSheet, final float slideOffset) {
+                RevampMiniDock.setSlide(getActivity(), slideOffset);
                 setOverlayLook(binding.appBarLayout, behavior, slideOffset);
             }
         };
