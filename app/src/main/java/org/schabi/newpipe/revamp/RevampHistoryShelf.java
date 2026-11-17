@@ -35,6 +35,8 @@ public final class RevampHistoryShelf {
     private static final int MAX_ITEMS = 20;
 
     private final View root;
+    /* Videos currently in the row, to tell a real change from a progress update. */
+    private List<String> shownUrls = new ArrayList<>();
     @Nullable
     private Disposable disposable;
 
@@ -75,23 +77,40 @@ public final class RevampHistoryShelf {
                     final List<StreamStatisticsEntry> list = new ArrayList<>(all);
                     Collections.sort(list,
                             (a, b) -> b.getLatestAccessDate().compareTo(a.getLatestAccessDate()));
-                    row.removeAllViews();
-                    int count = 0;
+                    final List<StreamStatisticsEntry> shown = new ArrayList<>();
                     for (final StreamStatisticsEntry entry : list) {
-                        if (count >= MAX_ITEMS) {
+                        if (shown.size() >= MAX_ITEMS) {
                             break;
                         }
-                        final StreamEntity s = entry.getStreamEntity();
-                        final long durationMs = s.getDuration() * 1000;
+                        final long durationMs = entry.getStreamEntity().getDuration() * 1000;
                         final long progress = entry.getProgressMillis();
                         if (onlyInProgress && (progress < 5000 || durationMs <= 0
                                 || progress > durationMs - 10000)) {
                             continue;
                         }
-                        row.addView(item(context, row, fm, s, progress, durationMs));
-                        count++;
+                        shown.add(entry);
                     }
-                    root.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+                    final List<String> urls = new ArrayList<>();
+                    for (final StreamStatisticsEntry entry : shown) {
+                        urls.add(entry.getStreamEntity().getUrl());
+                    }
+                    if (urls.equals(shelf.shownUrls)) {
+                        // same videos: only refresh the red bars, keep the scroll position
+                        for (int i = 0; i < shown.size() && i < row.getChildCount(); i++) {
+                            final StreamStatisticsEntry entry = shown.get(i);
+                            setProgress(row.getChildAt(i), entry.getProgressMillis(),
+                                    entry.getStreamEntity().getDuration() * 1000);
+                        }
+                        return;
+                    }
+                    shelf.shownUrls = urls;
+                    row.removeAllViews();
+                    for (final StreamStatisticsEntry entry : shown) {
+                        final StreamEntity s = entry.getStreamEntity();
+                        row.addView(item(context, row, fm, s, entry.getProgressMillis(),
+                                s.getDuration() * 1000));
+                    }
+                    root.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
                 }, e -> root.setVisibility(View.GONE));
         return shelf;
     }
@@ -103,7 +122,20 @@ public final class RevampHistoryShelf {
                 .inflate(R.layout.revamp_history_item, row, false);
         final ImageView thumb = v.findViewById(R.id.revamp_item_thumb);
         CoilHelper.INSTANCE.loadThumbnail(thumb, s.getThumbnailUrl());
-        final ProgressBar bar = v.findViewById(R.id.revamp_item_progress);
+        setProgress(v, progress, durationMs);
+        ((TextView) v.findViewById(R.id.revamp_item_title)).setText(s.getTitle());
+        ((TextView) v.findViewById(R.id.revamp_item_channel)).setText(s.getUploader());
+        v.setOnClickListener(view -> NavigationHelper.openVideoDetailFragment(context, fm,
+                s.getServiceId(), s.getUrl(), s.getTitle(), null, false));
+        return v;
+    }
+
+    private static void setProgress(final View item, final long progress,
+                                    final long durationMs) {
+        final ProgressBar bar = item.findViewById(R.id.revamp_item_progress);
+        if (bar == null) {
+            return;
+        }
         if (durationMs > 0 && progress > 0) {
             bar.setMax((int) (durationMs / 1000));
             bar.setProgress((int) (Math.min(progress, durationMs) / 1000));
@@ -111,11 +143,6 @@ public final class RevampHistoryShelf {
         } else {
             bar.setVisibility(View.GONE);
         }
-        ((TextView) v.findViewById(R.id.revamp_item_title)).setText(s.getTitle());
-        ((TextView) v.findViewById(R.id.revamp_item_channel)).setText(s.getUploader());
-        v.setOnClickListener(view -> NavigationHelper.openVideoDetailFragment(context, fm,
-                s.getServiceId(), s.getUrl(), s.getTitle(), null, false));
-        return v;
     }
 
     public void dispose() {

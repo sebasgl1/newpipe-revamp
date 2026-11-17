@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NewPipe Revamp: reproductor de Shorts dentro de la app (la barra de navegación sigue abajo) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -75,7 +76,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/revamp_back"
                 android:src="@drawable/ic_arrow_back"
-                android:tint="@color/white"
+                app:tint="@color/white"
                 android:visibility="gone"
                 tools:visibility="visible" />
 
@@ -98,7 +99,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/search"
                 android:src="@drawable/ic_search"
-                android:tint="@color/white" />
+                app:tint="@color/white" />
         </LinearLayout>
     </FrameLayout>
 

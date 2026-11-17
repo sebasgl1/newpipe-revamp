@@ -26,7 +26,7 @@ public final class RevampPaidFilter {
                 .getBoolean(context.getString(R.string.revamp_hide_paid_key), true);
     }
 
-    /** Whether the item is members-only or paid, whatever the setting says. */
+    /* Whether the item is members-only or paid, whatever the setting says. */
     public static boolean isPaid(@Nullable final InfoItem item) {
         if (!(item instanceof StreamInfoItem)) {
             return false;
@@ -35,13 +35,13 @@ public final class RevampPaidFilter {
         return a == ContentAvailability.MEMBERSHIP || a == ContentAvailability.PAID;
     }
 
-    /** Whether the item must not be shown (it is paid and the setting is on). */
+    /* Whether the item must not be shown (it is paid and the setting is on). */
     public static boolean isHidden(@NonNull final Context context,
                                    @Nullable final InfoItem item) {
         return isPaid(item) && isEnabled(context);
     }
 
-    /** The same list without paid videos (or the list itself if there is nothing to hide). */
+    /* The same list without paid videos (or the list itself if there is nothing to hide). */
     @NonNull
     public static <T extends InfoItem> List<T> filter(@NonNull final Context context,
                                                       @NonNull final List<T> items) {

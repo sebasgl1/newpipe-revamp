@@ -57,7 +57,7 @@ public final class RevampSponsorBlock {
                 .getBoolean(context.getString(R.string.revamp_sponsorblock_key), true);
     }
 
-    /** Called when a new video starts: fetches its segments. */
+    /* Called when a new video starts: fetches its segments. */
     public void load(@NonNull final Context context, @NonNull final StreamInfo info) {
         final String id = info.getId();
         if (id == null || id.equals(videoId)) {
@@ -110,7 +110,7 @@ public final class RevampSponsorBlock {
         return out;
     }
 
-    /**
+    /*
      * Called on every progress tick. Returns where to jump to (ms), or -1 to keep playing.
      */
     public long check(@NonNull final Context context, final long positionMs) {

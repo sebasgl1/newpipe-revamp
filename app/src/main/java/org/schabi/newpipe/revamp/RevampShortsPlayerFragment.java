@@ -82,6 +82,7 @@ public class RevampShortsPlayerFragment extends Fragment {
     private boolean standalone;
     private int startIndex;
     private boolean loadingMore;
+    private boolean loadingFirst;
 
     private View content;
     private RecyclerView pager;
@@ -110,13 +111,13 @@ public class RevampShortsPlayerFragment extends Fragment {
         }
     };
 
-    /** The Shorts tab of the main page. */
+    /* The Shorts tab of the main page. */
     @NonNull
     public static RevampShortsPlayerFragment newTab() {
         return new RevampShortsPlayerFragment();
     }
 
-    /**
+    /*
      * Opens the Shorts player on {@code selected}, with the other Shorts of {@code list}
      * around it. When they run out, more come from the Shorts feed.
      */
@@ -243,7 +244,7 @@ public class RevampShortsPlayerFragment extends Fragment {
         }
     }
 
-    /** Plays only while this page is the one on screen and the user did not pause. */
+    /* Plays only while this page is the one on screen and the user did not pause. */
     private boolean canPlay() {
         return isResumed() && !userPaused;
     }
@@ -333,7 +334,9 @@ public class RevampShortsPlayerFragment extends Fragment {
         });
 
         if (items.isEmpty()) {
-            loadFirst();
+            // the feed is downloaded when the tab is first opened (see onResume), not while
+            // the page is only prepared next to the visible one
+            loadingView.setVisibility(View.VISIBLE);
         } else {
             final int start = Math.max(0, Math.min(current >= 0 ? current : startIndex,
                     items.size() - 1));
@@ -347,6 +350,9 @@ public class RevampShortsPlayerFragment extends Fragment {
     public void onResume() {
         super.onResume();
         RevampShortsChrome.enter(getActivity());
+        if (items.isEmpty() && !loadingFirst && emptyView.getVisibility() != View.VISIBLE) {
+            loadFirst();
+        }
         if (standalone) {
             RevampMiniDock.setMainPage(getActivity(), content,
                     (int) (56 * getResources().getDisplayMetrics().density));
@@ -374,6 +380,7 @@ public class RevampShortsPlayerFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        loadingFirst = false;
         handler.removeCallbacksAndMessages(null);
         pageExtras.clear();
         misc.clear();
@@ -464,6 +471,7 @@ public class RevampShortsPlayerFragment extends Fragment {
     //////////////////////////////////////////////////////////////////////////*/
 
     private void loadFirst() {
+        loadingFirst = true;
         loadingView.setVisibility(View.VISIBLE);
         emptyView.setVisibility(View.GONE);
         final RevampShortsSource source = RevampShortsSource.get();
@@ -472,6 +480,7 @@ public class RevampShortsPlayerFragment extends Fragment {
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(list -> {
+                    loadingFirst = false;
                     if (pager == null) {
                         return;
                     }
@@ -489,6 +498,7 @@ public class RevampShortsPlayerFragment extends Fragment {
                     layoutManager.scrollToPosition(0);
                     pager.post(() -> select(0));
                 }, e -> {
+                    loadingFirst = false;
                     if (pager != null) {
                         loadingView.setVisibility(View.GONE);
                         emptyView.setVisibility(View.VISIBLE);
@@ -531,15 +541,22 @@ public class RevampShortsPlayerFragment extends Fragment {
     // Playback
     //////////////////////////////////////////////////////////////////////////*/
 
-    /** Shows the Short at {@code pos} and starts preparing the one after it. */
+    /* Shows the Short at {@code pos} and starts preparing the one after it. */
     private void select(final int pos) {
+        select(pos, 0);
+    }
+
+    private void select(final int pos, final int attempt) {
         if (pager == null || active == null || pos == current
                 || pos < 0 || pos >= items.size()) {
             return;
         }
         final RecyclerView.ViewHolder vh = pager.findViewHolderForAdapterPosition(pos);
         if (!(vh instanceof PageHolder)) {
-            pager.post(() -> select(pos));
+            // the page is not laid out yet: try again shortly, but not forever
+            if (attempt < 30) {
+                pager.postDelayed(() -> select(pos, attempt + 1), 50);
+            }
             return;
         }
         final PageHolder old = currentHolder;
@@ -688,6 +705,11 @@ public class RevampShortsPlayerFragment extends Fragment {
                     ? "" : "@" + item.getUploaderName());
             h.title.setText(item.getName());
             h.likeCount.setText("");
+            // buttons are bound to a Short only once it is on screen (see bindExtras)
+            h.like.setOnClickListener(null);
+            h.comments.setOnClickListener(null);
+            h.share.setOnClickListener(null);
+            h.likeIcon.clearColorFilter();
             h.paused.setVisibility(View.GONE);
             h.spinner.setVisibility(View.GONE);
             h.progress.setProgress(0);

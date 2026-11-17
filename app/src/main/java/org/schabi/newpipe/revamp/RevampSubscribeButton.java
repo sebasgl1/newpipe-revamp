@@ -30,7 +30,7 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 public final class RevampSubscribeButton {
     private RevampSubscribeButton() { }
 
-    /** Paints the button like the YouTube app. */
+    /* Paints the button like the YouTube app. */
     public static void style(@NonNull final TextView button, final boolean subscribed) {
         final Context ctx = button.getContext();
         final int strong = ThemeHelper.resolveColorFromAttr(ctx, R.attr.actionColor);
@@ -43,7 +43,7 @@ public final class RevampSubscribeButton {
         button.setTextColor(subscribed ? strong : bg);
     }
 
-    /**
+    /*
      * Shows the button for the uploader of {@code info} and keeps it in sync with the local
      * subscriptions database. Returns the subscription to dispose when the view goes away.
      */
