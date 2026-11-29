@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NewPipe Revamp: todos los ajustes propios de esta versión -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:key="@string/revamp_settings_key"
+    android:title="@string/revamp_settings_category">
+
+    <PreferenceCategory
+        android:layout="@layout/settings_category_header_layout"
+        android:title="@string/revamp_settings_home"
+        app:iconSpaceReserved="false">
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="@string/revamp_hide_paid_key"
+            android:summary="@string/revamp_hide_paid_summary"
+            android:title="@string/revamp_hide_paid_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="@string/revamp_dearrow_key"
+            android:summary="@string/revamp_dearrow_summary"
+            android:title="@string/revamp_dearrow_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:layout="@layout/settings_category_header_layout"
+        android:title="@string/revamp_settings_video"
+        app:iconSpaceReserved="false">
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="@string/revamp_ambient_key"
+            android:summary="@string/revamp_ambient_summary"
+            android:title="@string/revamp_ambient_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="@string/revamp_dislikes_key"
+            android:summary="@string/revamp_dislikes_summary"
+            android:title="@string/revamp_dislikes_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="@string/revamp_quick_download_key"
+            android:summary="@string/revamp_quick_download_summary"
+            android:title="@string/revamp_quick_download_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:layout="@layout/settings_category_header_layout"
+        android:title="@string/revamp_settings_sponsorblock"
+        app:iconSpaceReserved="false">
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="@string/revamp_sponsorblock_key"
+            android:summary="@string/revamp_sponsorblock_summary"
+            android:title="@string/revamp_sponsorblock_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <MultiSelectListPreference
+            android:defaultValue="@array/revamp_sponsorblock_category_default"
+            android:dependency="@string/revamp_sponsorblock_key"
+            android:entries="@array/revamp_sponsorblock_category_names"
+            android:entryValues="@array/revamp_sponsorblock_category_values"
+            android:key="@string/revamp_sponsorblock_categories_key"
+            android:summary="@string/revamp_sb_categories_summary"
+            android:title="@string/revamp_sb_categories_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <ListPreference
+            android:defaultValue="auto"
+            android:dependency="@string/revamp_sponsorblock_key"
+            android:entries="@array/revamp_sponsorblock_mode_names"
+            android:entryValues="@array/revamp_sponsorblock_mode_values"
+            android:key="@string/revamp_sponsorblock_mode_key"
+            android:title="@string/revamp_sb_mode_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+</PreferenceScreen>

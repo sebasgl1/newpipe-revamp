@@ -7,14 +7,17 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
+import androidx.fragment.app.FragmentManager;
 import androidx.preference.PreferenceManager;
 
 import org.schabi.newpipe.NewPipeDatabase;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.playlist.PlaylistDuplicatesEntry;
+import org.schabi.newpipe.database.playlist.PlaylistMetadataEntry;
 import org.schabi.newpipe.database.playlist.PlaylistStreamEntry;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.local.playlist.LocalPlaylistManager;
+import org.schabi.newpipe.util.NavigationHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -170,6 +173,44 @@ public final class RevampLocalList {
                 })
                 .subscribeOn(Schedulers.io())
                 .subscribe(() -> { }, e -> { });
+    }
+
+    /**
+     * Opens the playlist, or says it is still empty.
+     *
+     * @param context any context
+     * @param fm      the activity's fragment manager
+     * @return what to dispose if the screen goes away first
+     */
+    @NonNull
+    public Disposable open(@NonNull final Context context, @NonNull final FragmentManager fm) {
+        final Context app = context.getApplicationContext();
+        final long savedId = PreferenceManager.getDefaultSharedPreferences(app)
+                .getLong(idKey, -1);
+        final String name = app.getString(nameRes);
+        return new LocalPlaylistManager(NewPipeDatabase.getInstance(app)).getPlaylists()
+                .firstElement()
+                .map(list -> {
+                    PlaylistMetadataEntry byName = null;
+                    for (final PlaylistMetadataEntry e : list) {
+                        if (e.getUid() == savedId) {
+                            return e;
+                        }
+                        if (byName == null && name.equals(e.getOrderingName())) {
+                            byName = e;
+                        }
+                    }
+                    if (byName == null) {
+                        throw new IllegalStateException("not created yet");
+                    }
+                    return byName;
+                })
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(e -> NavigationHelper.openLocalPlaylistFragment(fm, e.getUid(),
+                                e.getOrderingName()),
+                        e -> Toast.makeText(app, R.string.revamp_list_empty,
+                                Toast.LENGTH_SHORT).show());
     }
 
     private static void toast(final Context context, @StringRes final int text) {

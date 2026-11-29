@@ -5,6 +5,14 @@
     android:title="@string/settings">
 
     <PreferenceScreen
+        android:fragment="org.schabi.newpipe.settings.RevampSettingsFragment"
+        android:icon="@drawable/ic_stars"
+        android:key="@string/revamp_settings_key"
+        android:summary="@string/revamp_settings_summary"
+        android:title="@string/revamp_settings_category"
+        app:iconSpaceReserved="false" />
+
+    <PreferenceScreen
         android:fragment="org.schabi.newpipe.settings.VideoAudioSettingsFragment"
         android:icon="@drawable/ic_headset"
         android:title="@string/settings_category_video_audio_title"

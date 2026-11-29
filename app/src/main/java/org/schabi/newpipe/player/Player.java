@@ -1015,7 +1015,12 @@ public final class Player implements PlaybackListener, Listener {
             UIs.call(ui -> ui.onUpdateProgress(currentProgress, duration, bufferPercent));
             notifyProgressUpdateToListeners(currentProgress, duration, bufferPercent);
             if (!isLive()) {
-                final long skipTo = revampSponsorBlock.check(context, currentProgress);
+                // with a video on screen the "Saltar" button can be used; otherwise
+                // (background) segments are always skipped by themselves
+                final long skipTo = revampSponsorBlock.check(context, currentProgress,
+                        UIs.get(VideoPlayerUi.class)
+                                .map(VideoPlayerUi::getRevampSkipButton).orElse(null),
+                        this::seekTo);
                 if (skipTo > 0) {
                     seekTo(skipTo);
                 }

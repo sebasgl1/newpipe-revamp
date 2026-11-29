@@ -51,6 +51,7 @@ import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.widget.Toolbar;
+import androidx.appcompat.widget.TooltipCompat;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.content.ContextCompat;
 import androidx.core.text.HtmlCompat;
@@ -120,6 +121,7 @@ import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.revamp.RevampDislikes;
 import org.schabi.newpipe.revamp.RevampLikes;
+import org.schabi.newpipe.revamp.RevampLocalList;
 import org.schabi.newpipe.revamp.RevampMiniDock;
 import org.schabi.newpipe.revamp.RevampSubscribeButton;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
@@ -530,7 +532,9 @@ public final class VideoDetailFragment
         binding.detailControlsDownload.setOnClickListener(v -> {
             if (PermissionHelper.checkStoragePermissions(activity,
                     PermissionHelper.DOWNLOAD_DIALOG_REQUEST_CODE)) {
-                openDownloadDialog();
+                // NewPipe Revamp: one tap downloads with the usual choices (long press = all
+                // the options), unless turned off in the settings
+                openDownloadDialog(revampQuickDownload());
             }
         });
         binding.detailControlsShare.setOnClickListener(makeOnClickListener(info ->
@@ -593,8 +597,25 @@ public final class VideoDetailFragment
         binding.detailControlsPopup.setOnLongClickListener(makeOnLongClickListener(info ->
             openPopupPlayer(true)
         ));
-        binding.detailControlsDownload.setOnLongClickListener(makeOnLongClickListener(info ->
-                NavigationHelper.openDownloads(activity)));
+        binding.detailControlsDownload.setOnLongClickListener(makeOnLongClickListener(info -> {
+            if (revampQuickDownload()) {
+                if (PermissionHelper.checkStoragePermissions(activity,
+                        PermissionHelper.DOWNLOAD_DIALOG_REQUEST_CODE)) {
+                    openDownloadDialog(false);
+                }
+            } else {
+                NavigationHelper.openDownloads(activity);
+            }
+        }));
+        // NewPipe Revamp: the icon-only buttons say what they do on a long press
+        for (final View pill : new View[]{binding.detailControlsPlaylistAppend,
+                binding.detailControlsShare, binding.detailControlsOpenInBrowser,
+                binding.detailControlsPlayWithKodi,
+                binding.getRoot().findViewById(R.id.detail_revamp_watch_later)}) {
+            if (pill != null) {
+                TooltipCompat.setTooltipText(pill, pill.getContentDescription());
+            }
+        }
 
         final View.OnLongClickListener overlayListener = makeOnLongClickListener(info ->
                 openChannel(info.getUploaderUrl(), info.getUploaderName()));
@@ -1141,6 +1162,15 @@ public final class VideoDetailFragment
         final Disposable likes = RevampLikes.bind(likePill, binding.detailThumbsUpImgView, info);
         if (likes != null) {
             revampExtras.add(likes);
+        }
+
+        final ImageView later = root.findViewById(R.id.detail_revamp_watch_later);
+        if (later != null) {
+            later.setOnClickListener(v ->
+                    RevampLocalList.WATCH_LATER.toggle(activity, new StreamEntity(info)));
+            revampExtras.add(RevampLocalList.WATCH_LATER.observe(activity, info.getUrl(),
+                    saved -> later.setImageResource(saved
+                            ? R.drawable.ic_done : R.drawable.ic_watch_later)));
         }
 
         if (info.getServiceId() == ServiceList.YouTube.getServiceId()
@@ -1889,12 +1919,24 @@ public final class VideoDetailFragment
     }
 
     public void openDownloadDialog() {
+        openDownloadDialog(false);
+    }
+
+    private boolean revampQuickDownload() {
+        return PreferenceManager.getDefaultSharedPreferences(activity)
+                .getBoolean(getString(R.string.revamp_quick_download_key), true);
+    }
+
+    private void openDownloadDialog(final boolean quick) {
         if (currentInfo == null) {
             return;
         }
 
         try {
             final DownloadDialog downloadDialog = new DownloadDialog(activity, currentInfo);
+            if (quick) {
+                downloadDialog.revampQuick();
+            }
             downloadDialog.show(activity.getSupportFragmentManager(), "downloadDialog");
         } catch (final Exception e) {
             ErrorUtil.showSnackbar(activity, new ErrorInfo(e, UserAction.DOWNLOAD_OPEN_DIALOG,

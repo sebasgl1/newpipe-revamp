@@ -610,6 +610,32 @@
 
     </RelativeLayout>
 
+    <!-- NewPipe Revamp: "Saltar patrocinio" (SponsorBlock en modo botón) -->
+    <TextView
+        android:id="@+id/revampSkipSegment"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:layout_alignParentEnd="true"
+        android:layout_alignParentRight="true"
+        android:layout_alignParentBottom="true"
+        android:layout_marginEnd="12dp"
+        android:layout_marginRight="12dp"
+        android:layout_marginBottom="64dp"
+        android:background="@drawable/revamp_skip_bg"
+        android:clickable="true"
+        android:drawablePadding="6dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="10dp"
+        android:textColor="@color/white"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:drawableEndCompat="@drawable/ic_next"
+        tools:text="Saltar patrocinio"
+        tools:visibility="visible" />
+
     <RelativeLayout
         android:id="@+id/itemsListPanel"
         android:layout_width="match_parent"

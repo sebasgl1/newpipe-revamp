@@ -1,14 +1,18 @@
 package org.schabi.newpipe.revamp;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.preference.PreferenceManager;
 
 import com.grack.nanojson.JsonArray;
 import com.grack.nanojson.JsonObject;
 import com.grack.nanojson.JsonParser;
+import com.grack.nanojson.JsonParserException;
 
 import org.schabi.newpipe.DownloaderImpl;
 import org.schabi.newpipe.R;
@@ -16,9 +20,15 @@ import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.LongConsumer;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
@@ -27,19 +37,44 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 
 /**
  * NewPipe Revamp: SponsorBlock (https://sponsor.ajay.app). Downloads the community-made
- * segments of a YouTube video and skips them while it plays.
+ * segments of a YouTube video and skips them while it plays, by itself or with a
+ * "Saltar" button, as chosen in the settings.
+ * <p>
+ * For privacy, only the first characters of a hash of the video id are sent: the server
+ * answers with the segments of every video starting with that hash, and the right one is
+ * picked here, so the server never learns which video is being watched.
+ * </p>
  */
 public final class RevampSponsorBlock {
-    private static final String API = "https://sponsor.ajay.app/api/skipSegments?videoID=";
-    private static final String CATEGORIES =
-            "[\"sponsor\",\"selfpromo\",\"interaction\",\"intro\",\"outro\",\"music_offtopic\"]";
+    private static final String API = "https://sponsor.ajay.app/api/skipSegments/";
+    private static final int HASH_PREFIX = 4;
+    /** Categories used when the user has not chosen any. */
+    public static final Set<String> DEFAULT_CATEGORIES = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList("sponsor", "selfpromo", "interaction", "intro",
+                    "outro", "music_offtopic")));
+
+    /** Shows and hides the "Saltar" button of the video player. */
+    public interface SkipButton {
+        /**
+         * Shows the button.
+         *
+         * @param label what it says
+         * @param skip  what it does
+         */
+        void show(@NonNull String label, @NonNull Runnable skip);
+
+        /** Hides the button. */
+        void hide();
+    }
 
     /** A segment to skip, in milliseconds. */
-    private static final class Segment {
+    @VisibleForTesting
+    static final class Segment {
         final long start;
         final long end;
         final String category;
-        boolean skipped;
+        /** Skipped, or its button already offered and left alone. */
+        boolean handled;
 
         Segment(final long start, final long end, final String category) {
             this.start = start;
@@ -51,10 +86,27 @@ public final class RevampSponsorBlock {
     private List<Segment> segments = Collections.emptyList();
     private String videoId = "";
     private Disposable loading;
+    @Nullable
+    private Segment offered;
+    @Nullable
+    private SkipButton shownOn;
 
     public static boolean isEnabled(@NonNull final Context context) {
         return PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean(context.getString(R.string.revamp_sponsorblock_key), true);
+    }
+
+    private static boolean useButton(@NonNull final Context context) {
+        return "button".equals(PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(context.getString(R.string.revamp_sponsorblock_mode_key), "auto"));
+    }
+
+    private static Set<String> categories(@NonNull final Context context) {
+        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        final Set<String> set = prefs.getStringSet(
+                context.getString(R.string.revamp_sponsorblock_categories_key),
+                DEFAULT_CATEGORIES);
+        return set == null ? DEFAULT_CATEGORIES : set;
     }
 
     /* Called when a new video starts: fetches its segments. */
@@ -65,6 +117,7 @@ public final class RevampSponsorBlock {
         }
         videoId = id;
         segments = Collections.emptyList();
+        hideButton();
         if (loading != null) {
             loading.dispose();
         }
@@ -72,7 +125,11 @@ public final class RevampSponsorBlock {
                 || !info.getUrl().contains("youtube.com") && !info.getUrl().contains("youtu.be")) {
             return;
         }
-        loading = Single.fromCallable(() -> fetch(id))
+        final Set<String> wanted = categories(context);
+        if (wanted.isEmpty()) {
+            return;
+        }
+        loading = Single.fromCallable(() -> fetch(id, wanted))
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(list -> {
@@ -82,50 +139,137 @@ public final class RevampSponsorBlock {
                 }, e -> segments = Collections.emptyList());
     }
 
-    private static List<Segment> fetch(final String id) throws Exception {
-        final String url = API + URLEncoder.encode(id, "UTF-8")
-                + "&categories=" + URLEncoder.encode(CATEGORIES, "UTF-8");
+    private static List<Segment> fetch(final String id, final Set<String> wanted)
+            throws Exception {
+        final StringBuilder cats = new StringBuilder("[");
+        for (final String c : wanted) {
+            if (cats.length() > 1) {
+                cats.append(',');
+            }
+            cats.append('"').append(c).append('"');
+        }
+        cats.append(']');
+        final String url = API + hashPrefix(id)
+                + "?categories=" + URLEncoder.encode(cats.toString(), "UTF-8");
         final Response response = DownloaderImpl.getInstance().get(url);
         if (response.responseCode() != 200) {
-            return Collections.emptyList(); // 404 = this video has no segments
+            return Collections.emptyList(); // 404 = no video with this hash has segments
         }
-        final JsonArray array = JsonParser.array().from(response.responseBody());
+        return parse(response.responseBody(), id);
+    }
+
+    /**
+     * The first characters of the SHA-256 of the video id, in hex.
+     *
+     * @param videoId the YouTube id
+     * @return the hash prefix
+     * @throws Exception never on Android (SHA-256 is always there)
+     */
+    @VisibleForTesting
+    static String hashPrefix(@NonNull final String videoId) throws Exception {
+        final byte[] hash = MessageDigest.getInstance("SHA-256")
+                .digest(videoId.getBytes(StandardCharsets.UTF_8));
+        final StringBuilder hex = new StringBuilder();
+        for (final byte b : hash) {
+            hex.append(String.format("%02x", b));
+            if (hex.length() >= HASH_PREFIX) {
+                break;
+            }
+        }
+        return hex.substring(0, HASH_PREFIX);
+    }
+
+    /**
+     * Reads the server's answer, keeping only the segments of {@code videoId}.
+     *
+     * @param body    the JSON answer (one entry per video sharing the hash prefix)
+     * @param videoId the video being played
+     * @return its segments to skip, at least one second long
+     * @throws JsonParserException if the answer is not valid JSON
+     */
+    @VisibleForTesting
+    static List<Segment> parse(@NonNull final String body, @NonNull final String videoId)
+            throws JsonParserException {
+        final JsonArray videos = JsonParser.array().from(body);
         final List<Segment> out = new ArrayList<>();
-        for (int i = 0; i < array.size(); i++) {
-            final JsonObject o = array.getObject(i);
-            final String action = o.getString("actionType", "skip");
-            if (!"skip".equals(action)) {
+        for (int v = 0; v < videos.size(); v++) {
+            final JsonObject video = videos.getObject(v);
+            if (!videoId.equals(video.getString("videoID"))) {
                 continue;
             }
-            final JsonArray seg = o.getArray("segment");
-            if (seg == null || seg.size() < 2) {
-                continue;
-            }
-            final long start = (long) (seg.getDouble(0) * 1000);
-            final long end = (long) (seg.getDouble(1) * 1000);
-            if (end - start >= 1000) {
-                out.add(new Segment(start, end, o.getString("category", "sponsor")));
+            final JsonArray array = video.getArray("segments");
+            for (int i = 0; i < array.size(); i++) {
+                final JsonObject o = array.getObject(i);
+                if (!"skip".equals(o.getString("actionType", "skip"))) {
+                    continue;
+                }
+                final JsonArray seg = o.getArray("segment");
+                if (seg == null || seg.size() < 2) {
+                    continue;
+                }
+                final long start = (long) (seg.getDouble(0) * 1000);
+                final long end = (long) (seg.getDouble(1) * 1000);
+                if (end - start >= 1000) {
+                    out.add(new Segment(start, end, o.getString("category", "sponsor")));
+                }
             }
         }
         return out;
     }
 
-    /*
-     * Called on every progress tick. Returns where to jump to (ms), or -1 to keep playing.
+    /**
+     * Called on every progress tick.
+     *
+     * @param context    any context
+     * @param positionMs where the video is
+     * @param button     the player's "Saltar" button, or null when no video is shown (then
+     *                   segments are always skipped by themselves)
+     * @param seek       jumps to a position (ms), used when the button is tapped
+     * @return where to jump to (ms), or -1 to keep playing
      */
-    public long check(@NonNull final Context context, final long positionMs) {
+    public long check(@NonNull final Context context, final long positionMs,
+                      @Nullable final SkipButton button, @NonNull final LongConsumer seek) {
+        final boolean manual = button != null && useButton(context);
+        Segment inside = null;
         for (final Segment s : segments) {
-            if (!s.skipped && positionMs >= s.start && positionMs < s.end - 500) {
-                s.skipped = true;
-                Toast.makeText(context, context.getString(R.string.revamp_sponsor_skipped,
-                        label(context, s.category)), Toast.LENGTH_SHORT).show();
-                return s.end;
-            }
             if (positionMs < s.start) {
-                s.skipped = false; // the user went back: skip it again next time
+                s.handled = false; // the user went back: offer/skip it again next time
+            } else if (positionMs < s.end - 500 && inside == null) {
+                inside = s;
             }
         }
+        if (inside == null || inside.handled && inside != offered) {
+            hideButton();
+            return -1;
+        }
+        if (!manual) {
+            hideButton();
+            inside.handled = true;
+            Toast.makeText(context, context.getString(R.string.revamp_sponsor_skipped,
+                    label(context, inside.category)), Toast.LENGTH_SHORT).show();
+            return inside.end;
+        }
+        if (inside != offered) {
+            hideButton();
+            final Segment segment = inside;
+            segment.handled = true;
+            offered = segment;
+            shownOn = button;
+            button.show(context.getString(R.string.revamp_sponsor_skip,
+                    label(context, segment.category)), () -> {
+                hideButton();
+                seek.accept(segment.end);
+            });
+        }
         return -1;
+    }
+
+    private void hideButton() {
+        if (shownOn != null) {
+            shownOn.hide();
+        }
+        shownOn = null;
+        offered = null;
     }
 
     private static String label(final Context context, final String category) {
@@ -138,6 +282,10 @@ public final class RevampSponsorBlock {
                 return context.getString(R.string.revamp_sb_intro);
             case "outro":
                 return context.getString(R.string.revamp_sb_outro);
+            case "preview":
+                return context.getString(R.string.revamp_sb_preview);
+            case "filler":
+                return context.getString(R.string.revamp_sb_filler);
             case "music_offtopic":
                 return context.getString(R.string.revamp_sb_music);
             default:
@@ -149,6 +297,7 @@ public final class RevampSponsorBlock {
         if (loading != null) {
             loading.dispose();
         }
+        hideButton();
         segments = Collections.emptyList();
         videoId = "";
     }

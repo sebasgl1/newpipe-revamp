@@ -4,6 +4,12 @@
     <string name="revamp_sponsorblock_key" translatable="false">revamp_sponsorblock</string>
     <string name="revamp_dislikes_key" translatable="false">revamp_return_dislikes</string>
     <string name="revamp_hide_paid_key" translatable="false">revamp_hide_paid</string>
+    <string name="revamp_quick_download_key" translatable="false">revamp_quick_download</string>
+    <string name="revamp_sponsorblock_categories_key" translatable="false">revamp_sponsorblock_categories</string>
+    <string name="revamp_sponsorblock_mode_key" translatable="false">revamp_sponsorblock_mode</string>
+    <string name="revamp_dearrow_key" translatable="false">revamp_dearrow</string>
+    <string name="revamp_ambient_key" translatable="false">revamp_ambient</string>
+    <string name="revamp_settings_key" translatable="false">revamp_settings</string>
     <string name="revamp_hide_paid_title">Hide paid videos</string>
     <string name="revamp_hide_paid_summary">Do not show members-only or paid videos, which cannot be played here</string>
 
@@ -52,4 +58,35 @@
     <string name="revamp_watch_later_removed">Removed from Watch later</string>
     <string name="revamp_unsubscribe_question">Unsubscribe from %s?</string>
     <string name="revamp_short_tap_hint">Short. Tap to pause, double tap to like</string>
+    <string name="revamp_watch_later_save">Save to Watch later</string>
+    <string name="revamp_not_interested">Not interested</string>
+    <string name="revamp_dont_recommend_channel">Don\'t recommend channel</string>
+    <string name="revamp_not_interested_done">Got it, you\'ll see less like this</string>
+    <string name="revamp_quick_download_title">One-tap download</string>
+    <string name="revamp_quick_download_summary">The download button saves right away with your usual choices. Long press it for all the options</string>
+    <string name="revamp_sponsor_skip">Skip %s</string>
+    <string name="revamp_sb_preview">preview</string>
+    <string name="revamp_sb_filler">filler</string>
+    <string name="revamp_settings_summary">YouTube-style extras: SponsorBlock, recommendations, downloads…</string>
+    <string name="revamp_settings_home">Home and lists</string>
+    <string name="revamp_settings_video">Videos</string>
+    <string name="revamp_settings_sponsorblock">SponsorBlock</string>
+    <string name="revamp_dearrow_title">Better titles and thumbnails (DeArrow)</string>
+    <string name="revamp_dearrow_summary">Replaces clickbait titles and thumbnails with ones made by the DeArrow community</string>
+    <string name="revamp_ambient_title">Ambient mode</string>
+    <string name="revamp_ambient_summary">A soft glow with the video\'s colours around the player (dark theme)</string>
+    <string name="revamp_sb_categories_title">Segments to skip</string>
+    <string name="revamp_sb_categories_summary">Sponsors, self-promotion, intros…</string>
+    <string name="revamp_sb_mode_title">How to skip</string>
+    <string name="revamp_sb_mode_auto">Automatically</string>
+    <string name="revamp_sb_mode_button">Show a Skip button</string>
+    <string name="revamp_sb_name_sponsor">Sponsor</string>
+    <string name="revamp_sb_name_selfpromo">Self-promotion</string>
+    <string name="revamp_sb_name_interaction">Subscribe reminder</string>
+    <string name="revamp_sb_name_intro">Intro</string>
+    <string name="revamp_sb_name_outro">Outro / end cards</string>
+    <string name="revamp_sb_name_preview">Preview / recap</string>
+    <string name="revamp_sb_name_music">Non-music part (music videos)</string>
+    <string name="revamp_sb_name_filler">Filler / tangent</string>
+    <string name="revamp_list_empty">Nothing here yet</string>
 </resources>

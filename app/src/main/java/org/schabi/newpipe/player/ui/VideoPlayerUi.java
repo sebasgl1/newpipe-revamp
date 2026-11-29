@@ -82,6 +82,7 @@ import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.seekbarpreview.SeekbarPreviewThumbnailHelper;
 import org.schabi.newpipe.player.seekbarpreview.SeekbarPreviewThumbnailHolder;
 import org.schabi.newpipe.util.DeviceUtils;
+import org.schabi.newpipe.revamp.RevampSponsorBlock;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
@@ -116,6 +117,26 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     //////////////////////////////////////////////////////////////////////////*/
 
     protected PlayerBinding binding;
+
+    /** NewPipe Revamp: the "Saltar patrocinio" button (SponsorBlock in button mode). */
+    private final RevampSponsorBlock.SkipButton revampSkipButton =
+            new RevampSponsorBlock.SkipButton() {
+                @Override
+                public void show(@NonNull final String label, @NonNull final Runnable skip) {
+                    if (binding != null) {
+                        binding.revampSkipSegment.setText(label);
+                        binding.revampSkipSegment.setOnClickListener(v -> skip.run());
+                        binding.revampSkipSegment.setVisibility(View.VISIBLE);
+                    }
+                }
+
+                @Override
+                public void hide() {
+                    if (binding != null) {
+                        binding.revampSkipSegment.setVisibility(View.GONE);
+                    }
+                }
+            };
     private final Handler controlsVisibilityHandler = new Handler(Looper.getMainLooper());
     @Nullable
     private SurfaceHolderCallback surfaceHolderCallback;
@@ -423,6 +444,11 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     public void destroyPlayer() {
         super.destroyPlayer();
         clearVideoSurface();
+    }
+
+    @NonNull
+    public RevampSponsorBlock.SkipButton getRevampSkipButton() {
+        return revampSkipButton;
     }
 
     @Override

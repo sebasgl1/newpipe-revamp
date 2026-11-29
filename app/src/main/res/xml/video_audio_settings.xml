@@ -251,26 +251,4 @@
             app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
-    <!-- NewPipe Revamp -->
-    <PreferenceCategory
-        android:layout="@layout/settings_category_header_layout"
-        android:title="@string/revamp_settings_category"
-        app:iconSpaceReserved="false">
-
-        <SwitchPreferenceCompat
-            android:defaultValue="true"
-            android:key="@string/revamp_sponsorblock_key"
-            android:summary="@string/revamp_sponsorblock_summary"
-            android:title="@string/revamp_sponsorblock_title"
-            app:singleLineTitle="false"
-            app:iconSpaceReserved="false" />
-
-        <SwitchPreferenceCompat
-            android:defaultValue="true"
-            android:key="@string/revamp_dislikes_key"
-            android:summary="@string/revamp_dislikes_summary"
-            android:title="@string/revamp_dislikes_title"
-            app:singleLineTitle="false"
-            app:iconSpaceReserved="false" />
-    </PreferenceCategory>
 </PreferenceScreen>

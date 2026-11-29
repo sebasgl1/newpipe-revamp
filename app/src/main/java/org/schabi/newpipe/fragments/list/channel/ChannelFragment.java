@@ -290,7 +290,24 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
 
     private Function<Object, Object> mapOnUnsubscribe(final SubscriptionEntity subscription) {
         return (@NonNull final Object o) -> {
-            subscriptionManager.deleteSubscription(subscription);
+            // NewPipe Revamp: ask first, like YouTube (the button is easy to hit by accident)
+            AndroidSchedulers.mainThread().scheduleDirect(() -> {
+                if (!isAdded() || getContext() == null) {
+                    return;
+                }
+                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                        .setMessage(getString(R.string.revamp_unsubscribe_question,
+                                subscription.getName()))
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.unsubscribe, (d, w) ->
+                                disposables.add(io.reactivex.rxjava3.core.Completable
+                                        .fromAction(() ->
+                                                subscriptionManager.deleteSubscription(
+                                                        subscription))
+                                        .subscribeOn(Schedulers.io())
+                                        .subscribe(() -> { }, e -> { })))
+                        .show();
+            });
             return o;
         };
     }

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -16,6 +17,8 @@ import androidx.annotation.StringRes;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentManager;
 
+import io.reactivex.rxjava3.disposables.CompositeDisposable;
+
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.util.NavigationHelper;
 
@@ -26,10 +29,23 @@ import org.schabi.newpipe.util.NavigationHelper;
 public final class RevampYouHeader {
     private final LinearLayout root;
     private final RevampHistoryShelf shelf;
+    private TextView heading;
+    private final CompositeDisposable opening = new CompositeDisposable();
 
     private RevampYouHeader(final LinearLayout root, final RevampHistoryShelf shelf) {
         this.root = root;
         this.shelf = shelf;
+    }
+
+    /**
+     * Shows the "Playlists" heading only when there are playlists under it.
+     *
+     * @param has whether there are bookmarked or local playlists
+     */
+    public void setHasPlaylists(final boolean has) {
+        if (heading != null) {
+            heading.setVisibility(has ? View.VISIBLE : View.GONE);
+        }
     }
 
     @NonNull
@@ -39,6 +55,7 @@ public final class RevampYouHeader {
 
     public void dispose() {
         shelf.dispose();
+        opening.clear();
     }
 
     @NonNull
@@ -56,6 +73,7 @@ public final class RevampYouHeader {
                 ctx.getString(R.string.title_activity_history),
                 () -> NavigationHelper.openStatisticFragment(fm));
         root.addView(shelf.getView());
+        final RevampYouHeader header = new RevampYouHeader(root, shelf);
 
         // shortcuts row
         final HorizontalScrollView scroll = new HorizontalScrollView(ctx);
@@ -66,6 +84,10 @@ public final class RevampYouHeader {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.addView(pill(ctx, dp, R.drawable.ic_history, R.string.title_activity_history,
                 () -> NavigationHelper.openStatisticFragment(fm)));
+        row.addView(pill(ctx, dp, R.drawable.ic_watch_later, R.string.revamp_watch_later_playlist,
+                () -> header.opening.add(RevampLocalList.WATCH_LATER.open(ctx, fm))));
+        row.addView(pill(ctx, dp, R.drawable.ic_thumb_up, R.string.revamp_liked_playlist,
+                () -> header.opening.add(RevampLocalList.LIKED.open(ctx, fm))));
         row.addView(pill(ctx, dp, R.drawable.ic_file_download, R.string.downloads,
                 () -> NavigationHelper.openDownloads(activity)));
         row.addView(pill(ctx, dp, R.drawable.ic_settings, R.string.settings,
@@ -75,6 +97,8 @@ public final class RevampYouHeader {
 
         // "Playlists" heading above the bookmarked playlists
         final TextView heading = new TextView(ctx);
+        header.heading = heading;
+        heading.setVisibility(View.GONE); // until we know there are playlists
         heading.setText(R.string.revamp_playlists);
         heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
@@ -82,7 +106,7 @@ public final class RevampYouHeader {
                 resolveRes(ctx, android.R.attr.textColorPrimary)));
         heading.setPadding((int) (12 * dp), (int) (12 * dp), (int) (12 * dp), (int) (4 * dp));
         root.addView(heading);
-        return new RevampYouHeader(root, shelf);
+        return header;
     }
 
     private static TextView pill(final Context ctx, final float dp, @DrawableRes final int icon,

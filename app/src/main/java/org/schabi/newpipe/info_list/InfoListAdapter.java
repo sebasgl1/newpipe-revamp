@@ -207,6 +207,20 @@ public class InfoListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
         return infoItemList;
     }
 
+    /**
+     * NewPipe Revamp: takes items out of the list ("No me interesa").
+     *
+     * @param filter which items to remove
+     */
+    public void removeItems(@NonNull final java.util.function.Predicate<InfoItem> filter) {
+        for (int i = infoItemList.size() - 1; i >= 0; i--) {
+            if (filter.test(infoItemList.get(i))) {
+                infoItemList.remove(i);
+                notifyItemRemoved(i + (hasHeader() ? 1 : 0));
+            }
+        }
+    }
+
     @Override
     public int getItemCount() {
         int count = infoItemList.size();

@@ -309,6 +309,9 @@ public final class BookmarkFragment extends BaseLocalListFragment<List<PlaylistL
         super.handleResult(result);
 
         itemListAdapter.clearStreamItemList();
+        if (revampHeader != null) {
+            revampHeader.setHasPlaylists(!result.isEmpty());
+        }
 
         if (result.isEmpty()) {
             showEmptyState();

@@ -114,6 +114,8 @@ public class DownloadDialog extends DialogFragment
     private StoredDirectoryHelper mainStorageVideo = null;
     private DownloadManager downloadManager = null;
     private MenuItem okButton = null;
+    /** NewPipe Revamp: start the download with the usual choices as soon as possible. */
+    private boolean revampQuick = false;
     private Context context = null;
     private boolean askForSavePath;
 
@@ -194,9 +196,23 @@ public class DownloadDialog extends DialogFragment
     // Android lifecycle
     //////////////////////////////////////////////////////////////////////////*/
 
+    /**
+     * NewPipe Revamp: one-tap download. The dialog confirms itself with the last used type
+     * and the default quality (it still asks where to save, if that is not set yet).
+     *
+     * @return this dialog
+     */
+    public DownloadDialog revampQuick() {
+        revampQuick = true;
+        return this;
+    }
+
     @Override
     public void onCreate(@Nullable final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            revampQuick = false; // recreated: let the user choose
+        }
         if (DEBUG) {
             Log.d(TAG, "onCreate() called with: "
                     + "savedInstanceState = [" + savedInstanceState + "]");
@@ -235,6 +251,11 @@ public class DownloadDialog extends DialogFragment
                 okButton.setEnabled(true);
 
                 context.unbindService(this);
+
+                if (revampQuick && dialogBinding != null && isAdded() && !isStateSaved()) {
+                    revampQuick = false;
+                    prepareSelectedDownload();
+                }
             }
 
             @Override

@@ -483,6 +483,15 @@
                                 android:contentDescription="@string/add_to_playlist"
                                 android:drawableStart="@drawable/ic_playlist_add" />
 
+                            <ImageView
+                                android:id="@+id/detail_revamp_watch_later"
+                                style="@style/RevampIconPill"
+                                android:contentDescription="@string/revamp_watch_later_save"
+                                android:paddingTop="6dp"
+                                android:paddingBottom="6dp"
+                                android:src="@drawable/ic_watch_later"
+                                app:tint="?attr/actionColor" />
+
                             <org.schabi.newpipe.views.NewPipeTextView
                                 android:id="@+id/detail_controls_share"
                                 style="@style/RevampIconPill"

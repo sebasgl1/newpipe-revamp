@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -28,6 +29,7 @@ import com.evernote.android.state.State;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.UserAction;
+import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.ListExtractor;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.Page;
@@ -40,12 +42,14 @@ import org.schabi.newpipe.extractor.localization.ContentCountry;
 import org.schabi.newpipe.extractor.services.media_ccc.extractors.MediaCCCLiveStreamKiosk;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.fragments.list.BaseListInfoFragment;
+import org.schabi.newpipe.info_list.dialog.InfoItemDialog;
 import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.KioskTranslator;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.revamp.RevampForYou;
 import org.schabi.newpipe.revamp.RevampHistoryShelf;
+import org.schabi.newpipe.revamp.RevampNotInterested;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -281,6 +285,42 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         currentNextPage = null;
         setupRevampChips(getView());
         reloadContent();
+    }
+
+    /*
+     * "Para ti": the ⋮ menu also has "No me interesa" and "No recomendar este canal".
+     */
+    @Override
+    protected void showInfoItemDialog(final StreamInfoItem item) {
+        if (!revampForYou) {
+            super.showInfoItemDialog(item);
+            return;
+        }
+        try {
+            new InfoItemDialog.Builder(getActivity(), getContext(), this, item)
+                    .addCustomEntry(R.string.revamp_not_interested, (f, i) -> {
+                        RevampNotInterested.hideVideo(f.requireContext(), i);
+                        RevampForYou.get().skip(i.getUrl());
+                        revampRemove(x -> x.getUrl().equals(i.getUrl()));
+                    })
+                    .addCustomEntry(R.string.revamp_dont_recommend_channel, (f, i) -> {
+                        RevampNotInterested.hideChannel(f.requireContext(), i);
+                        final String channel = i.getUploaderUrl();
+                        revampRemove(x -> x instanceof StreamInfoItem && channel != null
+                                && channel.equals(((StreamInfoItem) x).getUploaderUrl()));
+                    })
+                    .create().show();
+        } catch (final IllegalArgumentException e) {
+            InfoItemDialog.Builder.reportErrorDuringInitialization(e, item);
+        }
+    }
+
+    private void revampRemove(final java.util.function.Predicate<InfoItem> filter) {
+        infoListAdapter.removeItems(filter);
+        if (getContext() != null) {
+            Toast.makeText(getContext(), R.string.revamp_not_interested_done,
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     /*//////////////////////////////////////////////////////////////////////////

@@ -11,12 +11,14 @@ import android.view.View;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 
 import org.schabi.newpipe.App;
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
@@ -24,6 +26,7 @@ import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.stream.StreamType;
 import org.schabi.newpipe.player.helper.PlayerHolder;
+import org.schabi.newpipe.revamp.RevampLocalList;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
 
@@ -216,6 +219,19 @@ public final class InfoItemDialog {
         }
 
         /**
+         * NewPipe Revamp: adds an entry that is not one of the default ones.
+         * @param resource the entry's text
+         * @param action what it does
+         * @return the current {@link Builder} instance
+         */
+        public Builder addCustomEntry(@StringRes final int resource,
+                                      @NonNull final StreamDialogEntry.StreamDialogEntryAction
+                                              action) {
+            entries.add(new StreamDialogEntry(resource, action));
+            return this;
+        }
+
+        /**
          * Adds new entries. These are appended to the current entry list.
          * @param newEntries the entries to add
          * @return the current {@link Builder} instance
@@ -323,7 +339,12 @@ public final class InfoItemDialog {
         public Builder addDefaultEndEntries() {
             addAllEntries(
                     StreamDialogDefaultEntry.DOWNLOAD,
-                    StreamDialogDefaultEntry.APPEND_PLAYLIST,
+                    StreamDialogDefaultEntry.APPEND_PLAYLIST
+            );
+            // NewPipe Revamp: one tap "Guardar en Ver más tarde"
+            addCustomEntry(R.string.revamp_watch_later_save, (f, item) ->
+                    RevampLocalList.WATCH_LATER.add(f.requireContext(), new StreamEntity(item)));
+            addAllEntries(
                     StreamDialogDefaultEntry.SHARE,
                     StreamDialogDefaultEntry.OPEN_IN_BROWSER
             );

@@ -23,13 +23,17 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 
+import io.reactivex.rxjava3.core.Observable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
+
 /**
  * NewPipe Revamp: local "Para ti" recommendations, with no Google account.
  * <p>
  * Interests come from what is already stored on the phone: the latest searches and the
  * latest videos watched. Each batch mixes search results for a few of those topics with
  * videos related to something recently watched, leaves out what was already watched or
- * shown, and shuffles the result. Nothing leaves the device except the normal searches.
+ * shown (or marked "No me interesa"), and shuffles the result. The topics of a batch are
+ * downloaded at the same time. Nothing leaves the device except the normal searches.
  * </p>
  */
 public final class RevampForYou {
@@ -38,7 +42,7 @@ public final class RevampForYou {
 
     private static final int MAX_SEARCH_TERMS = 15;
     private static final int MAX_WATCHED_SEEDS = 8;
-    private static final int TASKS_PER_BATCH = 3;
+    private static final int TASKS_PER_BATCH = 4;
     private static final int MIN_BATCH_ITEMS = 8;
     private static final int MAX_ROUNDS = 4;
 
@@ -60,8 +64,9 @@ public final class RevampForYou {
     }
 
     private final LinkedList<Task> tasks = new LinkedList<>();
+    /** Videos (keys from {@link RevampNotInterested#videoKey}) not to recommend again. */
     private final Set<String> skip = new HashSet<>();
-    private boolean prepared;
+    private volatile boolean prepared;
     private int serviceId;
 
     private RevampForYou() { }
@@ -81,6 +86,15 @@ public final class RevampForYou {
         return prepared && !tasks.isEmpty();
     }
 
+    /**
+     * Forgets a video right away (after "No me interesa"), so the next batch does not bring it.
+     *
+     * @param url the video's url
+     */
+    public synchronized void skip(@NonNull final String url) {
+        skip.add(RevampNotInterested.videoKey(url));
+    }
+
     /* Next handful of recommendations. Does network and database work: call off the UI. */
     @NonNull
     public synchronized List<StreamInfoItem> nextBatch(@NonNull final Context context,
@@ -88,17 +102,28 @@ public final class RevampForYou {
         if (!prepared || service != serviceId) {
             prepare(context.getApplicationContext(), service);
         }
+        final RevampNotInterested.Filter hidden = RevampNotInterested.filter(context);
         final List<StreamInfoItem> out = new ArrayList<>();
         for (int round = 0; round < MAX_ROUNDS && out.size() < MIN_BATCH_ITEMS; round++) {
+            final List<Task> batch = new ArrayList<>();
             for (int i = 0; i < TASKS_PER_BATCH && !tasks.isEmpty(); i++) {
-                final Task task = tasks.poll();
-                out.addAll(run(task));
+                batch.add(tasks.poll());
+            }
+            if (batch.isEmpty()) {
+                break;
+            }
+            // download the topics at the same time, then pick from them in order
+            final List<List<InfoItem>> found = Observable.fromIterable(batch)
+                    .concatMapEager(task -> Observable.fromCallable(() -> fetch(task))
+                            .subscribeOn(Schedulers.io()))
+                    .toList()
+                    .blockingGet();
+            for (int i = 0; i < batch.size(); i++) {
+                final Task task = batch.get(i);
+                out.addAll(pick(task, found.get(i), hidden));
                 if (task.nextPage != null) {
                     tasks.add(task); // come back later for the following results
                 }
-            }
-            if (tasks.isEmpty()) {
-                break;
             }
         }
         Collections.shuffle(out);
@@ -132,7 +157,7 @@ public final class RevampForYou {
                     (a, b) -> b.getLatestAccessDate().compareTo(a.getLatestAccessDate()));
             for (final StreamStatisticsEntry e : watched) {
                 final String url = e.getStreamEntity().getUrl();
-                skip.add(url); // already watched: do not recommend again
+                skip.add(RevampNotInterested.videoKey(url)); // watched: do not recommend
                 if (e.getStreamEntity().getServiceId() == service
                         && related.size() < MAX_WATCHED_SEEDS) {
                     related.add(new Task(null, url, related.size() < 3 ? 6 : 4));
@@ -166,7 +191,8 @@ public final class RevampForYou {
         }
     }
 
-    private List<StreamInfoItem> run(final Task task) {
+    /* Downloads the videos of a topic (network only: runs in parallel with other topics). */
+    private List<InfoItem> fetch(final Task task) {
         final List<InfoItem> found = new ArrayList<>();
         try {
             if (task.search != null) {
@@ -192,11 +218,18 @@ public final class RevampForYou {
         } catch (final Exception e) {
             task.nextPage = null; // topic unavailable (or offline): drop it
         }
+        return found;
+    }
 
+    /* A random handful of new videos from what a topic brought. */
+    private List<StreamInfoItem> pick(final Task task, final List<InfoItem> found,
+                                      final RevampNotInterested.Filter hidden) {
         final List<StreamInfoItem> fresh = new ArrayList<>();
         for (final InfoItem i : found) {
             if (i instanceof StreamInfoItem && !((StreamInfoItem) i).isShortFormContent()
-                    && !RevampPaidFilter.isPaid(i) && !skip.contains(i.getUrl())) {
+                    && !RevampPaidFilter.isPaid(i)
+                    && !skip.contains(RevampNotInterested.videoKey(i.getUrl()))
+                    && !hidden.isHidden((StreamInfoItem) i)) {
                 fresh.add((StreamInfoItem) i);
             }
         }
@@ -205,7 +238,7 @@ public final class RevampForYou {
         final List<StreamInfoItem> out =
                 new ArrayList<>(fresh.subList(0, Math.min(task.take, fresh.size())));
         for (final StreamInfoItem i : out) {
-            skip.add(i.getUrl());
+            skip.add(RevampNotInterested.videoKey(i.getUrl()));
         }
         return out;
     }

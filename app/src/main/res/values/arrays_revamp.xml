@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NewPipe Revamp: listas de opciones de los ajustes -->
+<resources>
+    <string-array name="revamp_sponsorblock_category_values" translatable="false">
+        <item>sponsor</item>
+        <item>selfpromo</item>
+        <item>interaction</item>
+        <item>intro</item>
+        <item>outro</item>
+        <item>preview</item>
+        <item>music_offtopic</item>
+        <item>filler</item>
+    </string-array>
+    <string-array name="revamp_sponsorblock_category_default" translatable="false">
+        <item>sponsor</item>
+        <item>selfpromo</item>
+        <item>interaction</item>
+        <item>intro</item>
+        <item>outro</item>
+        <item>music_offtopic</item>
+    </string-array>
+    <string-array name="revamp_sponsorblock_category_names">
+        <item>@string/revamp_sb_name_sponsor</item>
+        <item>@string/revamp_sb_name_selfpromo</item>
+        <item>@string/revamp_sb_name_interaction</item>
+        <item>@string/revamp_sb_name_intro</item>
+        <item>@string/revamp_sb_name_outro</item>
+        <item>@string/revamp_sb_name_preview</item>
+        <item>@string/revamp_sb_name_music</item>
+        <item>@string/revamp_sb_name_filler</item>
+    </string-array>
+    <string-array name="revamp_sponsorblock_mode_values" translatable="false">
+        <item>auto</item>
+        <item>button</item>
+    </string-array>
+    <string-array name="revamp_sponsorblock_mode_names">
+        <item>@string/revamp_sb_mode_auto</item>
+        <item>@string/revamp_sb_mode_button</item>
+    </string-array>
+</resources>

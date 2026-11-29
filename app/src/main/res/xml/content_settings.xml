@@ -169,12 +169,4 @@
 
     </PreferenceCategory>
 
-    <!-- NewPipe Revamp -->
-    <SwitchPreferenceCompat
-        android:defaultValue="true"
-        android:key="@string/revamp_hide_paid_key"
-        android:summary="@string/revamp_hide_paid_summary"
-        android:title="@string/revamp_hide_paid_title"
-        app:iconSpaceReserved="false"
-        app:singleLineTitle="false" />
 </PreferenceScreen>
