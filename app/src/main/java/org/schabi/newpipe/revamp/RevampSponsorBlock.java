@@ -197,7 +197,7 @@ public final class RevampSponsorBlock {
                 continue;
             }
             final JsonArray array = video.getArray("segments");
-            for (int i = 0; i < array.size(); i++) {
+            for (int i = 0; array != null && i < array.size(); i++) {
                 final JsonObject o = array.getObject(i);
                 if (!"skip".equals(o.getString("actionType", "skip"))) {
                     continue;

@@ -59,11 +59,14 @@ configure<ApplicationExtension> {
 
     signingConfigs {
         // Firma fija de NewPipe Revamp: así cada APK nuevo se instala encima del anterior.
+        // Se toma de los Secrets de GitHub si existen (ver doc/revamp-firma.md); si no, del archivo
+        // del repositorio, con la misma llave en ambos casos.
         create("revamp") {
-            storeFile = file("revamp.jks")
-            storePassword = "newpiperevamp"
-            keyAlias = "revamp"
-            keyPassword = "newpiperevamp"
+            fun env(name: String) = System.getenv(name)?.takeIf { it.isNotEmpty() }
+            storeFile = file(env("REVAMP_KEYSTORE_FILE") ?: "revamp.jks")
+            storePassword = env("REVAMP_KEYSTORE_PASSWORD") ?: "newpiperevamp"
+            keyAlias = env("REVAMP_KEY_ALIAS") ?: "revamp"
+            keyPassword = env("REVAMP_KEY_PASSWORD") ?: "newpiperevamp"
         }
     }
 

@@ -26,8 +26,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # La llave de firma sale de los Secrets si están configurados (doc/revamp-firma.md);
+      # si no, se usa app/revamp.jks. Es la misma llave, así las actualizaciones se instalan.
+      - name: Preparar firma
+        env:
+          KEYSTORE_B64: ${{ secrets.REVAMP_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/revamp.jks"
+            echo "REVAMP_KEYSTORE_FILE=$RUNNER_TEMP/revamp.jks" >> "$GITHUB_ENV"
+            echo "Firma: desde Secrets"
+          else
+            echo "Firma: archivo del repositorio"
+          fi
+
       - name: Compilar APK firmado (release)
-        run: ./gradlew assembleRelease --stacktrace --no-daemon
+        env:
+          REVAMP_KEYSTORE_PASSWORD: ${{ secrets.REVAMP_KEYSTORE_PASSWORD }}
+          REVAMP_KEY_ALIAS: ${{ secrets.REVAMP_KEY_ALIAS }}
+          REVAMP_KEY_PASSWORD: ${{ secrets.REVAMP_KEY_PASSWORD }}
+        run: >-
+          ./gradlew assembleRelease --stacktrace --no-daemon
+          -DversionNameSuffix=-revamp.${{ github.run_number }}
 
       - name: Renombrar APK
         run: |
