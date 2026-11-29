@@ -104,7 +104,8 @@ public final class RevampYouHeader {
         playlistsTitle.setTypeface(Typeface.DEFAULT_BOLD);
         playlistsTitle.setTextColor(ContextCompat.getColorStateList(ctx,
                 resolveRes(ctx, android.R.attr.textColorPrimary)));
-        playlistsTitle.setPadding((int) (12 * dp), (int) (12 * dp), (int) (12 * dp), (int) (4 * dp));
+        playlistsTitle.setPadding((int) (12 * dp), (int) (12 * dp), (int) (12 * dp),
+                (int) (4 * dp));
         root.addView(playlistsTitle);
         return header;
     }
