@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
+import coil3.dispose
 import coil3.executeBlocking
 import coil3.imageLoader
 import coil3.request.Disposable
@@ -35,6 +36,11 @@ object CoilHelper {
         .executeBlocking(getImageRequest(context, url, placeholderResId).build())
         .image
         ?.toBitmap()
+
+    /** NewPipe Revamp: cancels the image still loading into [target] (recycled views). */
+    fun cancel(target: ImageView) {
+        target.dispose()
+    }
 
     fun loadAvatar(
         target: ImageView,

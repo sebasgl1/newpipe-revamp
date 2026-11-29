@@ -138,33 +138,88 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- pulgar grande del doble toque -->
+    <ImageView
+        android:id="@+id/revamp_short_like_burst"
+        android:layout_width="120dp"
+        android:layout_height="120dp"
+        android:layout_gravity="center"
+        android:alpha="0"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_thumb_up"
+        app:tint="@color/white" />
+
     <!-- canal y título abajo a la izquierda -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:layout_marginEnd="88dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="20dp"
         android:orientation="vertical"
         android:paddingHorizontal="14dp">
 
-        <TextView
-            android:id="@+id/revamp_short_channel"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:shadowColor="#99000000"
-            android:shadowRadius="3"
-            android:textColor="@color/white"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/revamp_short_channel_row"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingVertical="4dp">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/revamp_short_avatar"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/placeholder_person"
+                    app:shapeAppearance="@style/RevampCircle" />
+
+                <TextView
+                    android:id="@+id/revamp_short_channel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:textColor="@color/white"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/revamp_short_subscribe"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="10dp"
+                android:background="@drawable/revamp_subscribe_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingHorizontal="12dp"
+                android:text="@string/subscribe_button_title"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/revamp_short_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:ellipsize="end"
             android:maxLines="2"
             android:shadowColor="#99000000"
@@ -173,12 +228,18 @@
             android:textSize="14sp" />
     </LinearLayout>
 
-    <ProgressBar
+    <!-- barra de progreso que se puede arrastrar -->
+    <SeekBar
         android:id="@+id/revamp_short_progress"
-        style="@style/Widget.AppCompat.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="3dp"
+        android:layout_height="16dp"
         android:layout_gravity="bottom"
         android:max="1000"
-        android:progressDrawable="@drawable/progress_youtube_horizontal_dark" />
+        android:maxHeight="3dp"
+        android:minHeight="3dp"
+        android:paddingStart="0dp"
+        android:paddingEnd="0dp"
+        android:progressDrawable="@drawable/progress_youtube_horizontal_dark"
+        android:splitTrack="false"
+        android:thumb="@drawable/revamp_short_seek_thumb" />
 </FrameLayout>

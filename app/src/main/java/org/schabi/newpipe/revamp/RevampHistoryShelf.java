@@ -39,9 +39,25 @@ public final class RevampHistoryShelf {
     private List<String> shownUrls = new ArrayList<>();
     @Nullable
     private Disposable disposable;
+    private boolean allowed = true;
+    private boolean hasItems;
 
     private RevampHistoryShelf(final View root) {
         this.root = root;
+    }
+
+    /**
+     * Shows or hides the row whatever its content (e.g. only on the "Para ti" chip).
+     *
+     * @param show whether the row may be shown
+     */
+    public void setAllowed(final boolean show) {
+        allowed = show;
+        updateVisibility();
+    }
+
+    private void updateVisibility() {
+        root.setVisibility(allowed && hasItems ? View.VISIBLE : View.GONE);
     }
 
     @NonNull
@@ -110,8 +126,12 @@ public final class RevampHistoryShelf {
                         row.addView(item(context, row, fm, s, entry.getProgressMillis(),
                                 s.getDuration() * 1000));
                     }
-                    root.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
-                }, e -> root.setVisibility(View.GONE));
+                    shelf.hasItems = !shown.isEmpty();
+                    shelf.updateVisibility();
+                }, e -> {
+                    shelf.hasItems = false;
+                    shelf.updateVisibility();
+                });
         return shelf;
     }
 

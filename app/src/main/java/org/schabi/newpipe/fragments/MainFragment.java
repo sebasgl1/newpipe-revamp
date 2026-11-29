@@ -52,7 +52,8 @@ import org.schabi.newpipe.views.ScrollableTabLayout;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MainFragment extends BaseFragment implements TabLayout.OnTabSelectedListener {
+public class MainFragment extends BaseFragment
+        implements TabLayout.OnTabSelectedListener, BackPressable {
     private FragmentMainBinding binding;
     private SelectedTabsPagerAdapter pagerAdapter;
 
@@ -142,6 +143,26 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
 
     /** Revamp: tab to show next time this page appears (from the Shorts navigation bar). */
     public static int revampPendingTab = -1;
+
+    /**
+     * NewPipe Revamp: the visible tab may want the back key first (e.g. the Shorts tab closes
+     * its comments panel).
+     *
+     * @return whether the visible tab handled it
+     */
+    @Override
+    public boolean onBackPressed() {
+        if (!isAdded()) {
+            return false;
+        }
+        for (final Fragment child : getChildFragmentManager().getFragments()) {
+            if (child.isResumed() && child instanceof BackPressable
+                    && ((BackPressable) child).onBackPressed()) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** Revamp: tells the mini player to sit above the bottom navigation bar of this page. */
     private void revampDockMiniPlayer() {

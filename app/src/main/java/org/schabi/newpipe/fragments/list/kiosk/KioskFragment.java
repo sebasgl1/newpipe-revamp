@@ -151,6 +151,8 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         }
         revampShelf = RevampHistoryShelf.create(requireContext(), itemsList, getFM(), true,
                 getString(R.string.revamp_continue_watching), null);
+        // "Seguir viendo" belongs to the home page, not to Trending, Music…
+        revampShelf.setAllowed(revampForYou);
         final View header = revampShelf.getView();
         return () -> header;
     }
@@ -269,6 +271,9 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
         }
         revampForYou = forYouChip;
         name = revampTitle();
+        if (revampShelf != null) {
+            revampShelf.setAllowed(revampForYou);
+        }
         if (currentWorker != null) {
             currentWorker.dispose();
         }

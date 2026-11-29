@@ -12,6 +12,7 @@
     <!-- NewPipe Revamp -->
     <attr name="revamp_chip_color" format="color" />
     <attr name="revamp_subtext_color" format="color" />
+    <attr name="revamp_sheet_color" format="color" />
     <attr name="separator_color" format="color" />
     <attr name="contrast_background_color" format="color" />
     <attr name="windowBackground" format="color" />

@@ -1,25 +1,30 @@
 package org.schabi.newpipe.revamp;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.os.BundleCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -35,12 +40,16 @@ import com.google.android.exoplayer2.ui.StyledPlayerView;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.stream.VideoStream;
+import org.schabi.newpipe.fragments.BackPressable;
 import org.schabi.newpipe.fragments.MainFragment;
+import org.schabi.newpipe.fragments.list.comments.CommentsFragment;
+import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
 import org.schabi.newpipe.player.resolver.VideoPlaybackResolver;
 import org.schabi.newpipe.settings.tabs.Tab;
@@ -53,7 +62,9 @@ import org.schabi.newpipe.util.external_communication.ShareUtils;
 import org.schabi.newpipe.util.image.CoilHelper;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
@@ -69,14 +80,17 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
  *     shows a copy of the navigation bar, which takes you back to the chosen tab.</li>
  * </ul>
  * The next Short is downloaded while the current one plays (two players take turns), and
- * nothing plays unless this page is the one on screen.
+ * nothing plays unless this page is the one on screen: when you leave it both players are
+ * stopped, so they free the video decoder and the network until you come back.
+ * Every Short shown goes to the history, which teaches "Para ti" and keeps the feed from
+ * repeating Shorts.
  */
-public class RevampShortsPlayerFragment extends Fragment {
+public class RevampShortsPlayerFragment extends Fragment implements BackPressable {
     private static final String ARG_STANDALONE = "standalone";
-
-    /** Handed over by {@link #open} (no need to serialize the list). */
-    private static List<StreamInfoItem> pendingItems;
-    private static int pendingIndex;
+    private static final String ARG_ITEMS = "items";
+    private static final String ARG_INDEX = "index";
+    /** At most this many Shorts are handed over (they are kept in the saved state). */
+    private static final int MAX_ARG_ITEMS = 40;
 
     private final List<StreamInfoItem> items = new ArrayList<>();
     private boolean standalone;
@@ -96,6 +110,10 @@ public class RevampShortsPlayerFragment extends Fragment {
     private Slot active;
     private Slot spare;
     private boolean userPaused;
+    private boolean seeking;
+    private int recordedPos = -1;
+    private View commentsPanel;
+    private View commentsScrim;
     private final CompositeDisposable pageExtras = new CompositeDisposable();
     private final CompositeDisposable misc = new CompositeDisposable();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -103,7 +121,8 @@ public class RevampShortsPlayerFragment extends Fragment {
     private final Runnable progressTick = new Runnable() {
         @Override
         public void run() {
-            if (currentHolder != null && active != null && active.player.getDuration() > 0) {
+            if (currentHolder != null && active != null && !seeking
+                    && active.player.getDuration() > 0) {
                 currentHolder.progress.setProgress((int) (1000L
                         * active.player.getCurrentPosition() / active.player.getDuration()));
             }
@@ -135,11 +154,15 @@ public class RevampShortsPlayerFragment extends Fragment {
                 shorts.add((StreamInfoItem) i);
             }
         }
-        pendingItems = shorts;
-        pendingIndex = index;
+        // keep the list small: it travels in the fragment's saved state
+        final int from = Math.max(0, Math.min(index - MAX_ARG_ITEMS / 4,
+                shorts.size() - MAX_ARG_ITEMS));
+        final int to = Math.min(shorts.size(), from + MAX_ARG_ITEMS);
         final RevampShortsPlayerFragment fragment = new RevampShortsPlayerFragment();
         final Bundle args = new Bundle();
         args.putBoolean(ARG_STANDALONE, true);
+        args.putSerializable(ARG_ITEMS, new ArrayList<>(shorts.subList(from, to)));
+        args.putInt(ARG_INDEX, index - from);
         fragment.setArguments(args);
         activity.getSupportFragmentManager().beginTransaction()
                 .setCustomAnimations(R.animator.custom_fade_in, R.animator.custom_fade_out,
@@ -217,7 +240,10 @@ public class RevampShortsPlayerFragment extends Fragment {
                         info = result;
                         player.setMediaSource(source);
                         player.setPlayWhenReady(this == active && canPlay());
-                        player.prepare();
+                        if (isResumed()) {
+                            // otherwise onResume prepares it
+                            player.prepare();
+                        }
                         if (this == active) {
                             bindExtras(result);
                         }
@@ -256,11 +282,19 @@ public class RevampShortsPlayerFragment extends Fragment {
     @Override
     public void onCreate(@Nullable final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        standalone = getArguments() != null && getArguments().getBoolean(ARG_STANDALONE);
-        if (standalone && pendingItems != null) {
-            items.addAll(pendingItems);
-            startIndex = Math.max(0, Math.min(pendingIndex, items.size() - 1));
-            pendingItems = null;
+        final Bundle args = getArguments();
+        standalone = args != null && args.getBoolean(ARG_STANDALONE);
+        if (standalone) {
+            final ArrayList<?> list = BundleCompat.getSerializable(args, ARG_ITEMS,
+                    ArrayList.class);
+            if (list != null) {
+                for (final Object o : list) {
+                    if (o instanceof StreamInfoItem) {
+                        items.add((StreamInfoItem) o);
+                    }
+                }
+            }
+            startIndex = Math.max(0, Math.min(args.getInt(ARG_INDEX), items.size() - 1));
         }
     }
 
@@ -291,6 +325,11 @@ public class RevampShortsPlayerFragment extends Fragment {
         if (standalone) {
             buildNavBar(view.findViewById(R.id.revamp_shorts_navbar));
         }
+        commentsPanel = view.findViewById(R.id.revamp_shorts_comments_panel);
+        commentsScrim = view.findViewById(R.id.revamp_shorts_comments_scrim);
+        commentsScrim.setOnClickListener(v -> closeComments());
+        view.findViewById(R.id.revamp_shorts_comments_close)
+                .setOnClickListener(v -> closeComments());
 
         resolver = new VideoPlaybackResolver(ctx,
                 new PlayerDataSource(ctx, new DefaultBandwidthMeter.Builder(ctx).build()),
@@ -343,7 +382,6 @@ public class RevampShortsPlayerFragment extends Fragment {
             layoutManager.scrollToPosition(start);
             pager.post(() -> select(start));
         }
-        handler.post(progressTick);
     }
 
     @Override
@@ -357,19 +395,38 @@ public class RevampShortsPlayerFragment extends Fragment {
             RevampMiniDock.setMainPage(getActivity(), content,
                     (int) (56 * getResources().getDisplayMetrics().density));
         }
+        // the players were stopped when the page was left: get them going again
+        for (final Slot slot : new Slot[]{active, spare}) {
+            if (slot != null && slot.info != null
+                    && slot.player.getPlaybackState() == Player.STATE_IDLE) {
+                slot.player.prepare();
+            }
+        }
         if (active != null && currentHolder != null && !userPaused) {
             if (active.info != null) {
                 active.player.play();
             }
             keepScreenOn(true);
         }
+        handler.removeCallbacks(progressTick);
+        handler.post(progressTick);
     }
 
     @Override
     public void onPause() {
         super.onPause();
+        handler.removeCallbacks(progressTick);
+        // free the decoders and stop downloading while another page is on screen; the
+        // media and the position are kept, onResume prepares them again
         if (active != null) {
             active.player.pause();
+            active.player.stop();
+        }
+        if (spare != null) {
+            spare.player.stop();
+        }
+        if (currentHolder != null) {
+            currentHolder.thumb.setVisibility(View.VISIBLE);
         }
         keepScreenOn(false);
         RevampShortsChrome.exit(getActivity());
@@ -395,6 +452,8 @@ public class RevampShortsPlayerFragment extends Fragment {
         resolver = null;
         currentHolder = null;
         pager = null;
+        commentsPanel = null;
+        commentsScrim = null;
         super.onDestroyView();
     }
 
@@ -492,6 +551,7 @@ public class RevampShortsPlayerFragment extends Fragment {
                     items.clear();
                     items.addAll(list);
                     current = -1;
+                    recordedPos = -1;
                     if (pager.getAdapter() != null) {
                         pager.getAdapter().notifyDataSetChanged();
                     }
@@ -518,15 +578,15 @@ public class RevampShortsPlayerFragment extends Fragment {
                 .subscribe(list -> {
                     loadingMore = false;
                     final int before = items.size();
+                    // the same Short may come as /shorts/… and as watch?v=…: compare ids
+                    final Set<String> have = new HashSet<>();
+                    for (final StreamInfoItem old : items) {
+                        final String id = RevampShortsSource.videoId(old.getUrl());
+                        have.add(id != null ? id : old.getUrl());
+                    }
                     for (final StreamInfoItem i : list) {
-                        boolean seen = false;
-                        for (final StreamInfoItem old : items) {
-                            if (old.getUrl().equals(i.getUrl())) {
-                                seen = true;
-                                break;
-                            }
-                        }
-                        if (!seen) {
+                        final String id = RevampShortsSource.videoId(i.getUrl());
+                        if (have.add(id != null ? id : i.getUrl())) {
                             items.add(i);
                         }
                     }
@@ -560,6 +620,7 @@ public class RevampShortsPlayerFragment extends Fragment {
             return;
         }
         final PageHolder old = currentHolder;
+        closeComments();
         current = pos;
         currentHolder = (PageHolder) vh;
         userPaused = false;
@@ -618,21 +679,121 @@ public class RevampShortsPlayerFragment extends Fragment {
         if (holder == null || getContext() == null) {
             return;
         }
+        final Context ctx = requireContext();
+        recordView(info);
         if (info.getLikeCount() >= 0) {
-            holder.likeCount.setText(Localization.shortCount(getContext(), info.getLikeCount()));
+            holder.likeCount.setText(Localization.shortCount(ctx, info.getLikeCount()));
         }
         final Disposable likes = RevampLikes.bind(holder.like, holder.likeIcon, info);
         if (likes != null) {
             pageExtras.add(likes);
         }
-        holder.comments.setOnClickListener(v -> {
-            userPaused = true;
-            active.player.pause();
-            NavigationHelper.openVideoDetail(requireContext(), info.getServiceId(),
-                    info.getUrl(), info.getName(), null, false);
-        });
-        holder.share.setOnClickListener(v -> ShareUtils.shareText(requireContext(),
+        final Disposable subscribe =
+                RevampSubscribeButton.bind(holder.subscribe, info, true);
+        if (subscribe != null) {
+            pageExtras.add(subscribe);
+        }
+        if (info.getUploaderAvatars() != null && !info.getUploaderAvatars().isEmpty()) {
+            CoilHelper.INSTANCE.loadAvatar(holder.avatar, info.getUploaderAvatars());
+        }
+        holder.comments.setOnClickListener(v -> openComments(info));
+        holder.share.setOnClickListener(v -> ShareUtils.shareText(ctx,
                 info.getName(), info.getUrl(), info.getThumbnails()));
+    }
+
+    /* Puts the Short in the history, once each time it is shown. */
+    private void recordView(final StreamInfo info) {
+        if (recordedPos == current) {
+            return;
+        }
+        recordedPos = current;
+        misc.add(new HistoryRecordManager(requireContext()).onViewed(info)
+                .onErrorComplete()
+                .subscribe(id -> { }, e -> { }));
+    }
+
+    /* Opens the uploader's channel. */
+    private void openChannel(final StreamInfoItem item) {
+        if (item.getUploaderUrl() == null || item.getUploaderUrl().isEmpty()) {
+            return;
+        }
+        NavigationHelper.openChannelFragment(requireActivity().getSupportFragmentManager(),
+                item.getServiceId(), item.getUploaderUrl(),
+                item.getUploaderName() == null ? "" : item.getUploaderName());
+    }
+
+    /* Double tap: like the Short (never unlikes, like YouTube) with a big thumb. */
+    private void doubleTapLike(final PageHolder holder) {
+        if (holder != currentHolder || current < 0 || current >= items.size()) {
+            return;
+        }
+        RevampLocalList.LIKED.add(requireContext(), new StreamEntity(items.get(current)));
+        final View burst = holder.likeBurst;
+        burst.animate().cancel();
+        burst.setAlpha(0f);
+        burst.setScaleX(0.5f);
+        burst.setScaleY(0.5f);
+        burst.animate().alpha(1f).scaleX(1.1f).scaleY(1.1f).setStartDelay(0).setDuration(160)
+                .withEndAction(() -> burst.animate().alpha(0f).scaleX(1.3f).scaleY(1.3f)
+                        .setStartDelay(250).setDuration(220))
+                .start();
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Comments panel
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private void openComments(final StreamInfo info) {
+        if (commentsPanel == null || !isAdded()) {
+            return;
+        }
+        // the Short keeps playing behind the panel, like in the YouTube app
+        final ViewGroup.LayoutParams lp = commentsPanel.getLayoutParams();
+        lp.height = (int) (content.getHeight() * 0.72f);
+        commentsPanel.setLayoutParams(lp);
+        getChildFragmentManager().beginTransaction()
+                .replace(R.id.revamp_shorts_comments_holder, CommentsFragment.getInstance(
+                        info.getServiceId(), info.getUrl(), info.getName()))
+                .commitNow();
+        commentsScrim.setAlpha(0f);
+        commentsScrim.setVisibility(View.VISIBLE);
+        commentsScrim.animate().alpha(1f).setDuration(200).start();
+        commentsPanel.setVisibility(View.VISIBLE);
+        commentsPanel.setTranslationY(lp.height);
+        commentsPanel.animate().translationY(0).setDuration(220).start();
+    }
+
+    private boolean isCommentsOpen() {
+        return commentsPanel != null && commentsPanel.getVisibility() == View.VISIBLE;
+    }
+
+    private void closeComments() {
+        if (!isCommentsOpen()) {
+            return;
+        }
+        final View panel = commentsPanel;
+        final View scrim = commentsScrim;
+        scrim.animate().alpha(0f).setDuration(180)
+                .withEndAction(() -> scrim.setVisibility(View.GONE)).start();
+        panel.animate().translationY(panel.getHeight()).setDuration(200)
+                .withEndAction(() -> {
+                    panel.setVisibility(View.GONE);
+                    final Fragment f = isAdded() ? getChildFragmentManager()
+                            .findFragmentById(R.id.revamp_shorts_comments_holder) : null;
+                    if (f != null) {
+                        getChildFragmentManager().beginTransaction().remove(f)
+                                .commitAllowingStateLoss();
+                    }
+                }).start();
+    }
+
+    @Override
+    public boolean onBackPressed() {
+        if (isCommentsOpen()) {
+            closeComments();
+            return true;
+        }
+        return false;
     }
 
     private void togglePause(final PageHolder holder) {
@@ -668,8 +829,13 @@ public class RevampShortsPlayerFragment extends Fragment {
         final View share;
         final TextView channel;
         final TextView title;
-        final ProgressBar progress;
+        final SeekBar progress;
+        final View channelRow;
+        final ImageView avatar;
+        final TextView subscribe;
+        final View likeBurst;
 
+        @SuppressLint("ClickableViewAccessibility")
         PageHolder(final View v) {
             super(v);
             thumb = v.findViewById(R.id.revamp_short_thumb);
@@ -684,7 +850,59 @@ public class RevampShortsPlayerFragment extends Fragment {
             channel = v.findViewById(R.id.revamp_short_channel);
             title = v.findViewById(R.id.revamp_short_title);
             progress = v.findViewById(R.id.revamp_short_progress);
-            v.setOnClickListener(x -> togglePause(this));
+            channelRow = v.findViewById(R.id.revamp_short_channel_row);
+            avatar = v.findViewById(R.id.revamp_short_avatar);
+            subscribe = v.findViewById(R.id.revamp_short_subscribe);
+            likeBurst = v.findViewById(R.id.revamp_short_like_burst);
+
+            // one tap pauses, two taps like
+            final GestureDetector taps = new GestureDetector(v.getContext(),
+                    new GestureDetector.SimpleOnGestureListener() {
+                        @Override
+                        public boolean onDown(@NonNull final MotionEvent e) {
+                            return true;
+                        }
+
+                        @Override
+                        public boolean onSingleTapConfirmed(@NonNull final MotionEvent e) {
+                            togglePause(PageHolder.this);
+                            return true;
+                        }
+
+                        @Override
+                        public boolean onDoubleTap(@NonNull final MotionEvent e) {
+                            doubleTapLike(PageHolder.this);
+                            return true;
+                        }
+                    });
+            v.setOnTouchListener((x, e) -> taps.onTouchEvent(e));
+            v.setContentDescription(v.getContext().getString(R.string.revamp_short_tap_hint));
+            v.setOnClickListener(x -> togglePause(this)); // for accessibility services
+
+            progress.getThumb().mutate().setAlpha(0);
+            progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(final SeekBar bar, final int value,
+                                              final boolean fromUser) {
+                }
+
+                @Override
+                public void onStartTrackingTouch(final SeekBar bar) {
+                    seeking = true;
+                    bar.getThumb().setAlpha(255);
+                }
+
+                @Override
+                public void onStopTrackingTouch(final SeekBar bar) {
+                    seeking = false;
+                    bar.getThumb().setAlpha(0);
+                    if (PageHolder.this == currentHolder && active != null
+                            && active.player.getDuration() > 0) {
+                        active.player.seekTo(active.player.getDuration()
+                                * bar.getProgress() / 1000);
+                    }
+                }
+            });
         }
     }
 
@@ -703,6 +921,12 @@ public class RevampShortsPlayerFragment extends Fragment {
             CoilHelper.INSTANCE.loadThumbnail(h.thumb, item.getThumbnails());
             h.channel.setText(item.getUploaderName() == null
                     ? "" : "@" + item.getUploaderName());
+            CoilHelper.INSTANCE.loadAvatar(h.avatar, item.getUploaderAvatars());
+            h.channelRow.setOnClickListener(v -> openChannel(item));
+            h.subscribe.setVisibility(View.GONE);
+            h.subscribe.setOnClickListener(null);
+            h.likeBurst.animate().cancel();
+            h.likeBurst.setAlpha(0f);
             h.title.setText(item.getName());
             h.likeCount.setText("");
             // buttons are bound to a Short only once it is on screen (see bindExtras)

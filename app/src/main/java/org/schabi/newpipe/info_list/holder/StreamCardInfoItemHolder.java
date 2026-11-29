@@ -1,17 +1,21 @@
 package org.schabi.newpipe.info_list.holder;
 
+import android.content.Context;
+import android.content.ContextWrapper;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import androidx.annotation.Nullable;
+import androidx.fragment.app.FragmentActivity;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.info_list.InfoItemBuilder;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
+import org.schabi.newpipe.revamp.RevampLetterAvatar;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.image.CoilHelper;
 
@@ -48,15 +52,22 @@ public class StreamCardInfoItemHolder extends StreamInfoItemHolder {
         }
 
         if (itemUploaderAvatarView != null) {
-            if (item.getUploaderAvatars() != null && !item.getUploaderAvatars().isEmpty()) {
+            final boolean hasAvatar =
+                    item.getUploaderAvatars() != null && !item.getUploaderAvatars().isEmpty();
+            if (hasAvatar || !TextUtils.isEmpty(item.getUploaderName())) {
                 itemUploaderAvatarView.setVisibility(View.VISIBLE);
-                CoilHelper.INSTANCE.loadAvatar(itemUploaderAvatarView, item.getUploaderAvatars());
+                if (hasAvatar) {
+                    CoilHelper.INSTANCE.loadAvatar(itemUploaderAvatarView,
+                            item.getUploaderAvatars());
+                } else {
+                    // no picture (feed, history…): a coloured initial, like YouTube
+                    CoilHelper.INSTANCE.cancel(itemUploaderAvatarView);
+                    itemUploaderAvatarView.setImageDrawable(
+                            new RevampLetterAvatar(item.getUploaderName()));
+                }
                 final String url = item.getUploaderUrl();
                 if (url != null && !url.isEmpty()) {
-                    itemUploaderAvatarView.setOnClickListener(v ->
-                            NavigationHelper.openChannelFragmentUsingIntent(v.getContext(),
-                                    item.getServiceId(), url,
-                                    item.getUploaderName() == null ? "" : item.getUploaderName()));
+                    itemUploaderAvatarView.setOnClickListener(v -> openChannel(v, item, url));
                 } else {
                     itemUploaderAvatarView.setOnClickListener(null);
                 }
@@ -72,6 +83,23 @@ public class StreamCardInfoItemHolder extends StreamInfoItemHolder {
                     itemBuilder.getOnStreamSelectedListener().held(item);
                 }
             });
+        }
+    }
+
+    /* Opens the channel inside the app (the player minimizes itself). */
+    private static void openChannel(final View v, final StreamInfoItem item, final String url) {
+        final String name = item.getUploaderName() == null ? "" : item.getUploaderName();
+        Context ctx = v.getContext();
+        while (ctx instanceof ContextWrapper && !(ctx instanceof FragmentActivity)) {
+            ctx = ((ContextWrapper) ctx).getBaseContext();
+        }
+        if (ctx instanceof FragmentActivity) {
+            NavigationHelper.openChannelFragment(
+                    ((FragmentActivity) ctx).getSupportFragmentManager(),
+                    item.getServiceId(), url, name);
+        } else {
+            NavigationHelper.openChannelFragmentUsingIntent(v.getContext(),
+                    item.getServiceId(), url, name);
         }
     }
 }

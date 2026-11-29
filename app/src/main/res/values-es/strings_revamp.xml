@@ -42,4 +42,9 @@
     <string name="revamp_back">Atrás</string>
     <string name="revamp_short_error">No se pudo reproducir este Short</string>
     <string name="revamp_shorts_empty">No se encontraron Shorts. Suscríbete a canales que publiquen Shorts para ver más.</string>
+    <string name="revamp_watch_later_playlist">Ver más tarde</string>
+    <string name="revamp_watch_later_added">Añadido a Ver más tarde</string>
+    <string name="revamp_watch_later_removed">Quitado de Ver más tarde</string>
+    <string name="revamp_unsubscribe_question">¿Anular la suscripción a %s?</string>
+    <string name="revamp_short_tap_hint">Short. Toca para pausar, toca dos veces para dar me gusta</string>
 </resources>

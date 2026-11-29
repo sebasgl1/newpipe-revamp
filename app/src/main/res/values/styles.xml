@@ -37,6 +37,7 @@
         <item name="android:statusBarColor">@color/yt_white</item>
         <item name="revamp_chip_color">@color/yt_chip_light</item>
         <item name="revamp_subtext_color">@color/yt_grey5</item>
+        <item name="revamp_sheet_color">@color/light_background_color</item>
 
         <item name="separator_color">@color/light_separator_color</item>
         <item name="contrast_background_color">@color/light_contrast_background_color</item>
@@ -67,6 +68,7 @@
         <item name="android:statusBarColor">@color/yt_black3</item>
         <item name="revamp_chip_color">@color/yt_chip_dark</item>
         <item name="revamp_subtext_color">@color/yt_grey2</item>
+        <item name="revamp_sheet_color">@color/dark_background_color</item>
 
         <item name="separator_color">@color/dark_separator_color</item>
         <item name="contrast_background_color">@color/dark_contrast_background_color</item>

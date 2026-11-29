@@ -47,4 +47,9 @@
     <string name="revamp_back">Back</string>
     <string name="revamp_short_error">This Short could not be played</string>
     <string name="revamp_shorts_empty">No Shorts found. Subscribe to channels that post Shorts to see more.</string>
+    <string name="revamp_watch_later_playlist">Watch later</string>
+    <string name="revamp_watch_later_added">Added to Watch later</string>
+    <string name="revamp_watch_later_removed">Removed from Watch later</string>
+    <string name="revamp_unsubscribe_question">Unsubscribe from %s?</string>
+    <string name="revamp_short_tap_hint">Short. Tap to pause, double tap to like</string>
 </resources>
