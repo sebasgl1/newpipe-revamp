@@ -64,7 +64,13 @@ public final class RevampLocalList {
         this.removedRes = removedRes;
     }
 
-    /** The playlist in this list of entries, or null (and remembers its id). */
+    /**
+     * Finds this playlist among the playlists of a video (and remembers its id).
+     *
+     * @param context any context
+     * @param entries the playlists, with how many times the video is in each
+     * @return this playlist, or null if it was not created yet
+     */
     @Nullable
     private PlaylistDuplicatesEntry find(@NonNull final Context context,
                                          @NonNull final List<PlaylistDuplicatesEntry> entries) {

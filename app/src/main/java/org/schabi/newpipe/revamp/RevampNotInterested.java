@@ -27,7 +27,12 @@ public final class RevampNotInterested {
         return PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
     }
 
-    /** The key of a video: its YouTube id when there is one, else its url. */
+    /**
+     * The key of a video: its YouTube id when there is one, else its url.
+     *
+     * @param url the video's url
+     * @return the key
+     */
     @Nullable
     static String videoKey(@Nullable final String url) {
         final String id = RevampShortsSource.videoId(url);

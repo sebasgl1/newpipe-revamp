@@ -148,6 +148,14 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
+        <!-- Revamp: modo ambiente, brillo con los colores del video bajo el reproductor -->
+        <View
+            android:id="@+id/revamp_ambient_glow"
+            android:layout_width="match_parent"
+            android:layout_height="240dp"
+            android:layout_gravity="top"
+            android:visibility="gone" />
+
         <com.google.android.material.appbar.AppBarLayout
             android:id="@+id/app_bar_layout"
             android:layout_width="match_parent"
@@ -543,6 +551,41 @@
                         android:padding="12dp"
                         android:textSize="@dimen/video_item_detail_description_text_size"
                         tools:text="Stream meta info with link" />
+
+                    <!-- Revamp: capítulos del video (tocar uno salta a ese momento) -->
+                    <LinearLayout
+                        android:id="@+id/revamp_chapters_card"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="12dp"
+                            android:layout_marginBottom="8dp"
+                            android:text="@string/revamp_chapters"
+                            android:textColor="?android:attr/textColorPrimary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:paddingHorizontal="12dp"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/revamp_chapters_row"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
+                    </LinearLayout>
 
                     <!-- Revamp: tarjeta de comentarios bajo el video, como la app de YouTube -->
                     <LinearLayout

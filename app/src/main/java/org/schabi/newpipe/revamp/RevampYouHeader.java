@@ -96,16 +96,16 @@ public final class RevampYouHeader {
         root.addView(scroll);
 
         // "Playlists" heading above the bookmarked playlists
-        final TextView heading = new TextView(ctx);
-        header.heading = heading;
-        heading.setVisibility(View.GONE); // until we know there are playlists
-        heading.setText(R.string.revamp_playlists);
-        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setTextColor(ContextCompat.getColorStateList(ctx,
+        final TextView playlistsTitle = new TextView(ctx);
+        header.heading = playlistsTitle;
+        playlistsTitle.setVisibility(View.GONE); // until we know there are playlists
+        playlistsTitle.setText(R.string.revamp_playlists);
+        playlistsTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        playlistsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        playlistsTitle.setTextColor(ContextCompat.getColorStateList(ctx,
                 resolveRes(ctx, android.R.attr.textColorPrimary)));
-        heading.setPadding((int) (12 * dp), (int) (12 * dp), (int) (12 * dp), (int) (4 * dp));
-        root.addView(heading);
+        playlistsTitle.setPadding((int) (12 * dp), (int) (12 * dp), (int) (12 * dp), (int) (4 * dp));
+        root.addView(playlistsTitle);
         return header;
     }
 

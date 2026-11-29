@@ -161,14 +161,13 @@ public final class RevampSponsorBlock {
     /**
      * The first characters of the SHA-256 of the video id, in hex.
      *
-     * @param videoId the YouTube id
+     * @param id the YouTube id
      * @return the hash prefix
      * @throws Exception never on Android (SHA-256 is always there)
      */
-    @VisibleForTesting
-    static String hashPrefix(@NonNull final String videoId) throws Exception {
+    static String hashPrefix(@NonNull final String id) throws Exception {
         final byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(videoId.getBytes(StandardCharsets.UTF_8));
+                .digest(id.getBytes(StandardCharsets.UTF_8));
         final StringBuilder hex = new StringBuilder();
         for (final byte b : hash) {
             hex.append(String.format("%02x", b));
@@ -180,21 +179,21 @@ public final class RevampSponsorBlock {
     }
 
     /**
-     * Reads the server's answer, keeping only the segments of {@code videoId}.
+     * Reads the server's answer, keeping only the segments of the video {@code id}.
      *
-     * @param body    the JSON answer (one entry per video sharing the hash prefix)
-     * @param videoId the video being played
+     * @param body the JSON answer (one entry per video sharing the hash prefix)
+     * @param id   the video being played
      * @return its segments to skip, at least one second long
      * @throws JsonParserException if the answer is not valid JSON
      */
     @VisibleForTesting
-    static List<Segment> parse(@NonNull final String body, @NonNull final String videoId)
+    static List<Segment> parse(@NonNull final String body, @NonNull final String id)
             throws JsonParserException {
         final JsonArray videos = JsonParser.array().from(body);
         final List<Segment> out = new ArrayList<>();
         for (int v = 0; v < videos.size(); v++) {
             final JsonObject video = videos.getObject(v);
-            if (!videoId.equals(video.getString("videoID"))) {
+            if (!id.equals(video.getString("videoID"))) {
                 continue;
             }
             final JsonArray array = video.getArray("segments");

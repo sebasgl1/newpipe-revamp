@@ -82,6 +82,7 @@ import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.seekbarpreview.SeekbarPreviewThumbnailHelper;
 import org.schabi.newpipe.player.seekbarpreview.SeekbarPreviewThumbnailHolder;
 import org.schabi.newpipe.util.DeviceUtils;
+import org.schabi.newpipe.revamp.RevampSleepTimer;
 import org.schabi.newpipe.revamp.RevampSponsorBlock;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
@@ -1617,7 +1618,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                     + binding.captionTextView.getText());
         }
         m.add(0, 4, 3, context.getString(R.string.revamp_repeat));
-        m.add(0, 5, 4, context.getString(R.string.revamp_more_options));
+        m.add(0, 6, 4, context.getString(R.string.revamp_sleep_timer) + "  ·  "
+                + RevampSleepTimer.status(context));
+        m.add(0, 5, 5, context.getString(R.string.revamp_more_options));
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1:
@@ -1632,9 +1635,40 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 case 4:
                     binding.repeatButton.performClick();
                     break;
+                case 6:
+                    onRevampSleepTimerClicked();
+                    break;
                 default:
                     binding.moreOptionsButton.performClick();
                     break;
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    /* NewPipe Revamp: choose when the sleep timer pauses the video. */
+    private void onRevampSleepTimerClicked() {
+        final PopupMenu menu = new PopupMenu(
+                new ContextThemeWrapper(context, R.style.DarkPopupMenu),
+                binding.revampSettingsButton);
+        final Menu m = menu.getMenu();
+        final int[] minutes = {15, 30, 45, 60, 90};
+        if (RevampSleepTimer.isOn()) {
+            m.add(0, 0, 0, R.string.revamp_sleep_turn_off);
+        }
+        for (int i = 0; i < minutes.length; i++) {
+            m.add(0, minutes[i], i + 1,
+                    context.getString(R.string.revamp_sleep_minutes, minutes[i]));
+        }
+        m.add(0, -1, minutes.length + 1, R.string.revamp_sleep_end);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 0) {
+                RevampSleepTimer.cancel();
+            } else if (item.getItemId() == -1) {
+                RevampSleepTimer.startEndOfVideo(context);
+            } else {
+                RevampSleepTimer.start(context, item.getItemId());
             }
             return true;
         });

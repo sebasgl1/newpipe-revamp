@@ -34,6 +34,7 @@ import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -52,6 +53,7 @@ import com.evernote.android.state.State;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.FragmentSearchBinding;
+import org.schabi.newpipe.revamp.RevampChips;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.ReCaptchaActivity;
@@ -151,6 +153,9 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
     boolean wasSearchFocused = false;
 
     private final SparseArrayCompat<String> menuItemToFilterName = new SparseArrayCompat<>();
+    /** NewPipe Revamp: the filter menu, which the chips mirror. */
+    @Nullable
+    private Menu revampFilterMenu;
     private StreamingService service;
     @Nullable
     private Page nextPage;
@@ -491,6 +496,29 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
         menu.setGroupCheckable(1, true, true);
 
         restoreFilterChecked(menu, filterItemCheckedId);
+        revampFilterMenu = menu;
+        revampUpdateChips();
+    }
+
+    /* NewPipe Revamp: the filters of the menu, also as chips above the results. */
+    private void revampUpdateChips() {
+        if (searchBinding == null || revampFilterMenu == null || getContext() == null) {
+            return;
+        }
+        final LinearLayout row = searchBinding.revampSearchChips;
+        row.removeAllViews();
+        for (int i = 0; i < menuItemToFilterName.size(); i++) {
+            final MenuItem item = revampFilterMenu.findItem(menuItemToFilterName.keyAt(i));
+            if (item == null) {
+                continue;
+            }
+            final boolean selected = filterItemCheckedId == -1
+                    ? row.getChildCount() == 0 : item.getItemId() == filterItemCheckedId;
+            row.addView(RevampChips.make(requireContext(), item.getTitle(), selected,
+                    () -> onOptionsItemSelected(item)));
+        }
+        searchBinding.revampSearchChipsScroll.setVisibility(
+                row.getChildCount() > 1 ? View.VISIBLE : View.GONE);
     }
 
     private SpannableString getStyledHeader(final String title) {
@@ -998,6 +1026,7 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
         }
 
         contentFilter = theContentFilter.toArray(new String[0]);
+        revampUpdateChips();
 
         if (!TextUtils.isEmpty(searchString)) {
             search(searchString, contentFilter, sortFilter);

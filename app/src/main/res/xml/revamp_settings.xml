@@ -34,6 +34,14 @@
 
         <SwitchPreferenceCompat
             android:defaultValue="true"
+            android:key="@string/revamp_pip_key"
+            android:summary="@string/revamp_pip_summary"
+            android:title="@string/revamp_pip_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
             android:key="@string/revamp_ambient_key"
             android:summary="@string/revamp_ambient_summary"
             android:title="@string/revamp_ambient_title"

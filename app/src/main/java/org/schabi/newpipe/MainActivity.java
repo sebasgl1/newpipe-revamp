@@ -518,6 +518,7 @@ public class MainActivity extends AppCompatActivity {
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime());
         super.onResume();
+        revampOpeningActivity = false;
 
         // Close drawer on return, and don't show animation,
         // so it looks like the drawer isn't open when the user returns to MainActivity
@@ -592,6 +593,50 @@ public class MainActivity extends AppCompatActivity {
                     || super.onKeyDown(keyCode, event);
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // NewPipe Revamp: picture-in-picture when leaving the app with a video playing
+    //////////////////////////////////////////////////////////////////////////*/
+
+    /** Set when the app itself opens another screen (settings, share…): no PiP then. */
+    private boolean revampOpeningActivity;
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void startActivityForResult(@NonNull final Intent intent, final int requestCode,
+                                       @Nullable final Bundle options) {
+        revampOpeningActivity = true;
+        super.startActivityForResult(intent, requestCode, options);
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (revampOpeningActivity) {
+            revampOpeningActivity = false;
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                || !getPackageManager().hasSystemFeature(
+                        PackageManager.FEATURE_PICTURE_IN_PICTURE)
+                || !PreferenceManager.getDefaultSharedPreferences(this)
+                        .getBoolean(getString(R.string.revamp_pip_key), true)) {
+            return;
+        }
+        final Fragment player = getSupportFragmentManager()
+                .findFragmentById(R.id.fragment_player_holder);
+        if (!(player instanceof VideoDetailFragment)
+                || !((VideoDetailFragment) player).revampPrepareForPip()) {
+            return;
+        }
+        try {
+            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(new android.util.Rational(16, 9))
+                    .build());
+        } catch (final IllegalStateException | IllegalArgumentException e) {
+            Log.w(TAG, "Could not enter picture-in-picture", e);
+        }
     }
 
     @Override

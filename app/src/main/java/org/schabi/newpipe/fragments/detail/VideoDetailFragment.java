@@ -36,10 +36,12 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -83,6 +85,7 @@ import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.Stream;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamSegment;
 import org.schabi.newpipe.extractor.stream.StreamType;
 import org.schabi.newpipe.extractor.stream.VideoStream;
 import org.schabi.newpipe.fragments.BackPressable;
@@ -119,6 +122,7 @@ import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.PlayButtonHelper;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
+import org.schabi.newpipe.revamp.RevampAmbient;
 import org.schabi.newpipe.revamp.RevampDislikes;
 import org.schabi.newpipe.revamp.RevampLikes;
 import org.schabi.newpipe.revamp.RevampLocalList;
@@ -553,6 +557,10 @@ public final class VideoDetailFragment
                 .setState(BottomSheetBehavior.STATE_EXPANDED);
         binding.overlayThumbnail.setOnClickListener(overlayListener);
         binding.overlayMetadataLayout.setOnClickListener(overlayListener);
+        // NewPipe Revamp: swipe the mini player sideways to close it, like YouTube
+        final View.OnTouchListener swipe = new RevampSwipeToDismiss();
+        binding.overlayThumbnail.setOnTouchListener(swipe);
+        binding.overlayMetadataLayout.setOnTouchListener(swipe);
         binding.overlayButtonsLayout.setOnClickListener(overlayListener);
         binding.overlayCloseButton.setOnClickListener(v -> bottomSheetBehavior
                 .setState(BottomSheetBehavior.STATE_HIDDEN));
@@ -569,6 +577,77 @@ public final class VideoDetailFragment
 
             setOverlayPlayPauseImage(isPlayerAvailable() && player.isPlaying());
         });
+    }
+
+    /**
+     * NewPipe Revamp: drags the collapsed mini player sideways; let go far enough and it closes.
+     * Vertical drags are left to the bottom sheet, taps to the normal click listeners.
+     */
+    private final class RevampSwipeToDismiss implements View.OnTouchListener {
+        private float downX;
+        private float downY;
+        private boolean dragging;
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouch(final View v, final MotionEvent e) {
+            final View sheet = activity.findViewById(R.id.fragment_player_holder);
+            if (sheet == null
+                    || bottomSheetBehavior.getState() != BottomSheetBehavior.STATE_COLLAPSED) {
+                return false;
+            }
+            final float dx = e.getRawX() - downX;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    dragging = false;
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    if (!dragging) {
+                        final float dy = e.getRawY() - downY;
+                        final int slop = ViewConfiguration.get(v.getContext()).getScaledTouchSlop();
+                        if (Math.abs(dx) < slop || Math.abs(dx) < Math.abs(dy) * 1.5f) {
+                            return false;
+                        }
+                        dragging = true;
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        // forget the tap / long press that had started
+                        final MotionEvent cancel = MotionEvent.obtain(e);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        v.onTouchEvent(cancel);
+                        cancel.recycle();
+                    }
+                    sheet.setTranslationX(dx);
+                    sheet.setAlpha(Math.max(0.2f, 1f - Math.abs(dx) / sheet.getWidth()));
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (!dragging) {
+                        return false;
+                    }
+                    dragging = false;
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP
+                            && Math.abs(dx) > sheet.getWidth() * 0.35f) {
+                        sheet.animate().translationX(Math.signum(dx) * sheet.getWidth())
+                                .alpha(0f).setDuration(150).withEndAction(() -> {
+                                    if (binding != null) {
+                                        binding.overlayCloseButton.performClick();
+                                    }
+                                    // put it back once the sheet has finished hiding
+                                    sheet.postDelayed(() -> {
+                                        sheet.setTranslationX(0f);
+                                        sheet.setAlpha(1f);
+                                    }, 400);
+                                }).start();
+                    } else {
+                        sheet.animate().translationX(0f).alpha(1f).setDuration(150).start();
+                    }
+                    return true;
+                default:
+                    return dragging;
+            }
+        }
     }
 
     private View.OnClickListener makeOnClickListener(final Consumer<StreamInfo> consumer) {
@@ -1162,6 +1241,16 @@ public final class VideoDetailFragment
         final Disposable likes = RevampLikes.bind(likePill, binding.detailThumbsUpImgView, info);
         if (likes != null) {
             revampExtras.add(likes);
+        }
+
+        revampBindChapters(info);
+
+        final View glow = root.findViewById(R.id.revamp_ambient_glow);
+        if (glow != null) {
+            final Disposable ambient = RevampAmbient.apply(glow, info);
+            if (ambient != null) {
+                revampExtras.add(ambient);
+            }
         }
 
         final ImageView later = root.findViewById(R.id.detail_revamp_watch_later);
@@ -1916,6 +2005,65 @@ public final class VideoDetailFragment
         CoilHelper.INSTANCE.loadAvatar(binding.detailUploaderThumbnailView,
                 info.getUploaderAvatars());
         binding.detailUploaderThumbnailView.setVisibility(View.VISIBLE);
+    }
+
+    /**
+     * NewPipe Revamp: gets the player ready for picture-in-picture (only the video shows).
+     *
+     * @return whether a video is playing in the main player, so PiP makes sense
+     */
+    public boolean revampPrepareForPip() {
+        if (!isPlayerAvailable() || !player.videoPlayerSelected() || !player.isPlaying()) {
+            return false;
+        }
+        bottomSheetBehavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+        player.UIs().get(VideoPlayerUi.class).ifPresent(ui -> ui.hideControls(0, 0));
+        return true;
+    }
+
+    /* NewPipe Revamp: the "Capítulos" row; tapping one jumps to it. */
+    private void revampBindChapters(@NonNull final StreamInfo info) {
+        final View card = binding.getRoot().findViewById(R.id.revamp_chapters_card);
+        final LinearLayout row = binding.getRoot().findViewById(R.id.revamp_chapters_row);
+        if (card == null || row == null) {
+            return;
+        }
+        row.removeAllViews();
+        final List<StreamSegment> chapters = info.getStreamSegments();
+        if (chapters == null || chapters.size() < 2) {
+            card.setVisibility(View.GONE);
+            return;
+        }
+        final LayoutInflater inflater = LayoutInflater.from(row.getContext());
+        for (final StreamSegment chapter : chapters) {
+            final View item = inflater.inflate(R.layout.revamp_chapter_item, row, false);
+            final ImageView thumb = item.findViewById(R.id.revamp_chapter_thumb);
+            if (!isEmpty(chapter.getPreviewUrl())) {
+                CoilHelper.INSTANCE.loadThumbnail(thumb, chapter.getPreviewUrl());
+            } else {
+                CoilHelper.INSTANCE.loadThumbnail(thumb, info.getThumbnails());
+            }
+            ((TextView) item.findViewById(R.id.revamp_chapter_time)).setText(
+                    Localization.getDurationString(chapter.getStartTimeSeconds()));
+            ((TextView) item.findViewById(R.id.revamp_chapter_title)).setText(chapter.getTitle());
+            item.setOnClickListener(v ->
+                    revampSeekTo(info, chapter.getStartTimeSeconds() * 1000L));
+            row.addView(item);
+        }
+        card.setVisibility(View.VISIBLE);
+    }
+
+    /* Jumps to {@code ms} in this video, starting it in the main player if needed. */
+    private void revampSeekTo(@NonNull final StreamInfo info, final long ms) {
+        if (isPlayerAvailable() && player.getCurrentStreamInfo()
+                .map(current -> current.getUrl().equals(info.getUrl())).orElse(false)) {
+            player.seekTo(ms);
+            if (!player.isPlaying()) {
+                player.play();
+            }
+            return;
+        }
+        NavigationHelper.playOnMainPlayer(activity, new SinglePlayQueue(info, ms), true);
     }
 
     public void openDownloadDialog() {

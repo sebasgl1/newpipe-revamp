@@ -10,6 +10,7 @@
     <string name="revamp_dearrow_key" translatable="false">revamp_dearrow</string>
     <string name="revamp_ambient_key" translatable="false">revamp_ambient</string>
     <string name="revamp_settings_key" translatable="false">revamp_settings</string>
+    <string name="revamp_pip_key" translatable="false">revamp_pip</string>
     <string name="revamp_hide_paid_title">Hide paid videos</string>
     <string name="revamp_hide_paid_summary">Do not show members-only or paid videos, which cannot be played here</string>
 
@@ -89,4 +90,15 @@
     <string name="revamp_sb_name_music">Non-music part (music videos)</string>
     <string name="revamp_sb_name_filler">Filler / tangent</string>
     <string name="revamp_list_empty">Nothing here yet</string>
+    <string name="revamp_sleep_timer">Sleep timer</string>
+    <string name="revamp_sleep_off">Off</string>
+    <string name="revamp_sleep_turn_off">Turn off timer</string>
+    <string name="revamp_sleep_end">End of video</string>
+    <string name="revamp_sleep_left">%d min left</string>
+    <string name="revamp_sleep_minutes">%d minutes</string>
+    <string name="revamp_sleep_set">The video will pause in %d minutes</string>
+    <string name="revamp_sleep_set_end">The video will pause when it ends</string>
+    <string name="revamp_pip_title">Picture-in-picture</string>
+    <string name="revamp_pip_summary">If you leave the app while a video plays, it keeps playing in a small window</string>
+    <string name="revamp_chapters">Chapters</string>
 </resources>

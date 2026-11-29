@@ -78,4 +78,15 @@
     <string name="revamp_sb_name_music">Parte sin música (videos musicales)</string>
     <string name="revamp_sb_name_filler">Relleno / desvío</string>
     <string name="revamp_list_empty">Aún no hay nada aquí</string>
+    <string name="revamp_sleep_timer">Temporizador</string>
+    <string name="revamp_sleep_off">Desactivado</string>
+    <string name="revamp_sleep_turn_off">Desactivar temporizador</string>
+    <string name="revamp_sleep_end">Al terminar el video</string>
+    <string name="revamp_sleep_left">Faltan %d min</string>
+    <string name="revamp_sleep_minutes">%d minutos</string>
+    <string name="revamp_sleep_set">El video se pausará en %d minutos</string>
+    <string name="revamp_sleep_set_end">El video se pausará al terminar</string>
+    <string name="revamp_pip_title">Imagen en imagen</string>
+    <string name="revamp_pip_summary">Si sales de la app mientras se reproduce un video, sigue en una ventana pequeña</string>
+    <string name="revamp_chapters">Capítulos</string>
 </resources>

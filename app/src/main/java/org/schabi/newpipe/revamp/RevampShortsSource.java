@@ -74,7 +74,11 @@ public final class RevampShortsSource {
         exhausted = false;
     }
 
-    /** Whether more Shorts can come. Never blocks. */
+    /**
+     * Whether more Shorts can come. Never blocks.
+     *
+     * @return false once every channel has been used
+     */
     public boolean hasMore() {
         return !prepared || !exhausted;
     }
@@ -127,7 +131,12 @@ public final class RevampShortsSource {
         });
     }
 
-    /** The YouTube id of a video url (watch?v=, /shorts/, youtu.be…), or null. */
+    /**
+     * The YouTube id of a video url (watch?v=, /shorts/, youtu.be…).
+     *
+     * @param url the url
+     * @return the id, or null if it is not a YouTube video url
+     */
     @Nullable
     static String videoId(@Nullable final String url) {
         if (url == null) {

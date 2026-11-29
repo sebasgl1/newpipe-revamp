@@ -84,6 +84,7 @@ import com.google.android.exoplayer2.video.VideoSize;
 
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.revamp.RevampSleepTimer;
 import org.schabi.newpipe.revamp.RevampSponsorBlock;
 import org.schabi.newpipe.databinding.PlayerBinding;
 import org.schabi.newpipe.error.ErrorInfo;
@@ -258,6 +259,8 @@ public final class Player implements PlaybackListener, Listener {
     private final SerialDisposable progressUpdateDisposable = new SerialDisposable();
     /** NewPipe Revamp: skips sponsor segments (SponsorBlock). */
     private final RevampSponsorBlock revampSponsorBlock = new RevampSponsorBlock();
+    /** NewPipe Revamp: what the sleep timer calls. */
+    private final Runnable revampSleepPause = this::pause;
     @NonNull
     private final CompositeDisposable databaseUpdateDisposable = new CompositeDisposable();
     @NonNull
@@ -292,6 +295,7 @@ public final class Player implements PlaybackListener, Listener {
                   @NonNull final MediaSessionCompat mediaSession,
                   @NonNull final MediaSessionConnector sessionConnector) {
         this.service = service;
+        RevampSleepTimer.attach(revampSleepPause);
         context = service;
         prefs = PreferenceManager.getDefaultSharedPreferences(context);
         recordManager = new HistoryRecordManager(context);
@@ -706,6 +710,7 @@ public final class Player implements PlaybackListener, Listener {
         setRecovery();
         stopActivityBinding();
         revampSponsorBlock.release();
+        RevampSleepTimer.detach(revampSleepPause);
 
         destroyPlayer();
         unregisterBroadcastReceiver();
@@ -1260,6 +1265,7 @@ public final class Player implements PlaybackListener, Listener {
         }
 
         UIs.call(PlayerUi::onCompleted);
+        RevampSleepTimer.onVideoEnded(); // the queue has ended: nothing left to pause
 
         if (playQueue.getIndex() < playQueue.size() - 1) {
             playQueue.offsetIndex(+1);
@@ -1465,6 +1471,12 @@ public final class Player implements PlaybackListener, Listener {
         }
         if (playQueue == null) {
             return;
+        }
+
+        // NewPipe Revamp: sleep timer set to "Al terminar el video"
+        if (discontinuityReason == DISCONTINUITY_REASON_AUTO_TRANSITION
+                && RevampSleepTimer.onVideoEnded()) {
+            pause();
         }
 
         // Refresh the playback if there is a transition to the next video
