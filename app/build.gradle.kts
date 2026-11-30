@@ -57,16 +57,20 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Firma fija de NewPipe Revamp: así cada APK nuevo se instala encima del anterior.
+    // La llave va cifrada en app/revamp-signing.jks.enc; la compilación de GitHub la descifra
+    // con el Secret REVAMP_SIGNING_PASSWORD (ver doc/revamp-firma.md). Sin ella (compilación
+    // local) el release se firma con la llave de depuración.
+    fun env(name: String) = System.getenv(name)?.takeIf { it.isNotEmpty() }
+    val revampKeystore = env("REVAMP_KEYSTORE_FILE")
     signingConfigs {
-        // Firma fija de NewPipe Revamp: así cada APK nuevo se instala encima del anterior.
-        // Se toma de los Secrets de GitHub si existen (ver doc/revamp-firma.md); si no, del archivo
-        // del repositorio, con la misma llave en ambos casos.
-        create("revamp") {
-            fun env(name: String) = System.getenv(name)?.takeIf { it.isNotEmpty() }
-            storeFile = file(env("REVAMP_KEYSTORE_FILE") ?: "revamp.jks")
-            storePassword = env("REVAMP_KEYSTORE_PASSWORD") ?: "newpiperevamp"
-            keyAlias = env("REVAMP_KEY_ALIAS") ?: "revamp"
-            keyPassword = env("REVAMP_KEY_PASSWORD") ?: "newpiperevamp"
+        if (revampKeystore != null) {
+            create("revamp") {
+                storeFile = file(revampKeystore)
+                storePassword = env("REVAMP_KEYSTORE_PASSWORD")
+                keyAlias = env("REVAMP_KEY_ALIAS") ?: "revamp"
+                keyPassword = env("REVAMP_KEY_PASSWORD") ?: storePassword
+            }
         }
     }
 
@@ -88,7 +92,7 @@ configure<ApplicationExtension> {
             // NewPipe Revamp: paquete propio para instalarse junto al NewPipe oficial
             applicationIdSuffix = ".revamp"
             resValue("string", "app_name", "NewPipe Revamp")
-            signingConfig = signingConfigs.getByName("revamp")
+            signingConfig = signingConfigs.getByName(if (revampKeystore != null) "revamp" else "debug")
             System.getProperty("packageSuffix")?.let { suffix ->
                 applicationIdSuffix = suffix
                 resValue("string", "app_name", "NewPipe $suffix")

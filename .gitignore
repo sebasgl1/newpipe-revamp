@@ -32,3 +32,7 @@ node_modules/
 !*.xcodeproj/project.xcworkspace/
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
+
+# NewPipe Revamp: nunca subir llaves de firma sin cifrar
+*.jks
+*.keystore
