@@ -61,7 +61,7 @@ configure<ApplicationExtension> {
     // La llave va cifrada en app/revamp-signing.jks.enc; la compilación de GitHub la descifra
     // con el Secret REVAMP_SIGNING_PASSWORD (ver doc/revamp-firma.md). Sin ella (compilación
     // local) el release se firma con la llave de depuración.
-    fun env(name: String) = System.getenv(name)?.takeIf { it.isNotEmpty() }
+    fun env(name: String) = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
     val revampKeystore = env("REVAMP_KEYSTORE_FILE")
     signingConfigs {
         if (revampKeystore != null) {

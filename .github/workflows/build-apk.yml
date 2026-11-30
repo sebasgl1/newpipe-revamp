@@ -32,6 +32,9 @@ jobs:
         env:
           REVAMP_SIGNING_PASSWORD: ${{ secrets.REVAMP_SIGNING_PASSWORD }}
         run: |
+          # sin espacios ni saltos de línea que se cuelen al pegar el Secret
+          REVAMP_SIGNING_PASSWORD="$(printf '%s' "$REVAMP_SIGNING_PASSWORD" | tr -d '[:space:]')"
+          export REVAMP_SIGNING_PASSWORD
           if [ -z "$REVAMP_SIGNING_PASSWORD" ]; then
             echo "::error::Falta el Secret REVAMP_SIGNING_PASSWORD (ver doc/revamp-firma.md)"
             exit 1
