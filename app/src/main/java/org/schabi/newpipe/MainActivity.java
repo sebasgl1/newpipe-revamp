@@ -235,6 +235,12 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onStop() {
+        // NewPipe Revamp: the picture-in-picture window is being closed: pause before the
+        // player decides to go on in the background ("minimize on exit" is about leaving
+        // the app, not about closing that window)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode()) {
+            revampPauseIfPipClosed();
+        }
         super.onStop();
         sharedPrefEditor.putBoolean(KEY_IS_IN_BACKGROUND, true).apply();
         Log.d(TAG, "App moved to background");
@@ -692,16 +698,6 @@ public class MainActivity extends AppCompatActivity {
         if (player instanceof VideoDetailFragment) {
             ((VideoDetailFragment) player).revampPause();
         }
-    }
-
-    @Override
-    protected void onStop() {
-        // the small window is being closed: pause before the player decides to go on in the
-        // background (the "minimize on exit" setting applies to leaving the app, not to this)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode()) {
-            revampPauseIfPipClosed();
-        }
-        super.onStop();
     }
 
     @Override
