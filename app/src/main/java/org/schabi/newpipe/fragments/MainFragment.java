@@ -36,6 +36,7 @@ import org.schabi.newpipe.BaseFragment;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.revamp.RevampMiniDock;
 import org.schabi.newpipe.revamp.RevampShortsChrome;
+import org.schabi.newpipe.revamp.RevampShortsPlayerFragment;
 import org.schabi.newpipe.revamp.RevampTabs;
 import org.schabi.newpipe.databinding.FragmentMainBinding;
 import org.schabi.newpipe.error.ErrorInfo;
@@ -340,6 +341,12 @@ public class MainFragment extends BaseFragment
             Log.d(TAG, "onTabReselected() called with: tab = [" + tab + "]");
         }
         updateTitleForTab(tab.getPosition());
+        // NewPipe Revamp: tapping Shorts again brings a new feed, like in the YouTube app
+        for (final Fragment child : getChildFragmentManager().getFragments()) {
+            if (child.isResumed() && child instanceof RevampShortsPlayerFragment) {
+                ((RevampShortsPlayerFragment) child).refresh();
+            }
+        }
     }
 
     public static final class SelectedTabsPagerAdapter

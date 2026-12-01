@@ -10,11 +10,14 @@ import android.util.TypedValue;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.Menu;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ImageView;
+import android.widget.PopupMenu;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
@@ -23,6 +26,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.view.ContextThemeWrapper;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.os.BundleCompat;
 import androidx.fragment.app.Fragment;
@@ -41,6 +45,7 @@ import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
+import org.schabi.newpipe.download.DownloadDialog;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
@@ -51,6 +56,7 @@ import org.schabi.newpipe.fragments.MainFragment;
 import org.schabi.newpipe.fragments.list.comments.CommentsFragment;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
+import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.player.resolver.VideoPlaybackResolver;
 import org.schabi.newpipe.settings.tabs.Tab;
 import org.schabi.newpipe.settings.tabs.TabsManager;
@@ -58,6 +64,7 @@ import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
 import org.schabi.newpipe.util.image.CoilHelper;
 
@@ -91,6 +98,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
     private static final String ARG_INDEX = "index";
     /** At most this many Shorts are handed over (they are kept in the saved state). */
     private static final int MAX_ARG_ITEMS = 40;
+    private static final String STATE_POS = "pos";
 
     private final List<StreamInfoItem> items = new ArrayList<>();
     private boolean standalone;
@@ -112,6 +120,8 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
     private boolean userPaused;
     private boolean seeking;
     private int recordedPos = -1;
+    /** The Short on screen, kept when the view is destroyed (e.g. a channel was opened). */
+    private int resumePos = -1;
     private View commentsPanel;
     private View commentsScrim;
     private final CompositeDisposable pageExtras = new CompositeDisposable();
@@ -183,6 +193,8 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         StreamInfo info;
         @Nullable
         Disposable loading;
+        /** Its Short could not be loaded. */
+        boolean failed;
 
         Slot(final Context context) {
             player = new ExoPlayer.Builder(context)
@@ -216,6 +228,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
             }
             pos = position;
             info = null;
+            failed = false;
             if (loading != null) {
                 loading.dispose();
             }
@@ -255,10 +268,18 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         }
 
         private void onError() {
+            failed = true;
             if (this == active && currentHolder != null && getContext() != null) {
                 currentHolder.spinner.setVisibility(View.GONE);
                 Toast.makeText(getContext(), R.string.revamp_short_error,
                         Toast.LENGTH_SHORT).show();
+                // private, age-restricted…: go on to the next one by itself
+                final int failedPos = pos;
+                handler.postDelayed(() -> {
+                    if (pager != null && current == failedPos && failedPos + 1 < items.size()) {
+                        pager.smoothScrollToPosition(failedPos + 1);
+                    }
+                }, 900);
             }
         }
 
@@ -295,7 +316,22 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
                 }
             }
             startIndex = Math.max(0, Math.min(args.getInt(ARG_INDEX), items.size() - 1));
+        } else {
+            // the Shorts tab was created again (e.g. after opening a channel): same feed
+            final RevampShortsSource source = RevampShortsSource.get();
+            items.addAll(source.lastFeed());
+            startIndex = source.lastPosition();
+            recordedPos = startIndex; // already in the history, do not count it twice
         }
+        if (savedInstanceState != null) {
+            resumePos = savedInstanceState.getInt(STATE_POS, -1);
+        }
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull final Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_POS, current >= 0 ? current : resumePos);
     }
 
     @Override
@@ -330,6 +366,9 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         commentsScrim.setOnClickListener(v -> closeComments());
         view.findViewById(R.id.revamp_shorts_comments_close)
                 .setOnClickListener(v -> closeComments());
+        final View.OnTouchListener drag = new CommentsDrag();
+        view.findViewById(R.id.revamp_shorts_comments_handle).setOnTouchListener(drag);
+        view.findViewById(R.id.revamp_shorts_comments_header).setOnTouchListener(drag);
 
         resolver = new VideoPlaybackResolver(ctx,
                 new PlayerDataSource(ctx, new DefaultBandwidthMeter.Builder(ctx).build()),
@@ -377,7 +416,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
             // the page is only prepared next to the visible one
             loadingView.setVisibility(View.VISIBLE);
         } else {
-            final int start = Math.max(0, Math.min(current >= 0 ? current : startIndex,
+            final int start = Math.max(0, Math.min(resumePos >= 0 ? resumePos : startIndex,
                     items.size() - 1));
             layoutManager.scrollToPosition(start);
             pager.post(() -> select(start));
@@ -552,6 +591,8 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
                     items.addAll(list);
                     current = -1;
                     recordedPos = -1;
+                    resumePos = -1;
+                    rememberFeed();
                     if (pager.getAdapter() != null) {
                         pager.getAdapter().notifyDataSetChanged();
                     }
@@ -594,6 +635,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
                         pager.getAdapter().notifyItemRangeInserted(before,
                                 items.size() - before);
                     }
+                    rememberFeed();
                 }, e -> loadingMore = false));
     }
 
@@ -622,6 +664,8 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         final PageHolder old = currentHolder;
         closeComments();
         current = pos;
+        resumePos = pos;
+        rememberFeed();
         currentHolder = (PageHolder) vh;
         userPaused = false;
         pageExtras.clear();
@@ -654,10 +698,13 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
                     active.player.getPlaybackState() == Player.STATE_BUFFERING
                             ? View.VISIBLE : View.GONE);
             bindExtras(active.info);
-        } else if (active.pos == pos) {
-            currentHolder.spinner.setVisibility(View.VISIBLE);
+        } else if (active.pos == pos && !active.failed) {
+            currentHolder.spinner.setVisibility(View.VISIBLE); // still loading
         } else {
             currentHolder.spinner.setVisibility(View.VISIBLE);
+            if (active.pos == pos) {
+                active.pos = -1; // it failed while waiting: try once more (then it is skipped)
+            }
             active.load(pos);
         }
         keepScreenOn(canPlay());
@@ -665,7 +712,9 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         spare.load(pos + 1);
         if (pos + 2 < items.size()) {
             final StreamInfoItem later = items.get(pos + 2);
-            misc.add(ExtractorHelper.getStreamInfo(later.getServiceId(), later.getUrl(), false)
+            // only while this Short is on screen (pageExtras is cleared on the next one)
+            pageExtras.add(ExtractorHelper.getStreamInfo(later.getServiceId(), later.getUrl(),
+                            false)
                     .subscribeOn(Schedulers.io())
                     .subscribe(i -> { }, e -> { }));
         }
@@ -696,7 +745,11 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         if (info.getUploaderAvatars() != null && !info.getUploaderAvatars().isEmpty()) {
             CoilHelper.INSTANCE.loadAvatar(holder.avatar, info.getUploaderAvatars());
         }
+        if (holder.channel.getText().length() == 0 && info.getUploaderName() != null) {
+            holder.channel.setText("@" + info.getUploaderName());
+        }
         holder.comments.setOnClickListener(v -> openComments(info));
+        holder.more.setOnClickListener(v -> showMoreMenu(v, info));
         holder.share.setOnClickListener(v -> ShareUtils.shareText(ctx,
                 info.getName(), info.getUrl(), info.getThumbnails()));
     }
@@ -707,9 +760,98 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
             return;
         }
         recordedPos = current;
-        misc.add(new HistoryRecordManager(requireContext()).onViewed(info)
+        final Context app = requireContext().getApplicationContext();
+        RevampShortsHistory.add(app, info.getUrl());
+        // a short database write: let it finish even if the user swipes on
+        //noinspection ResultOfMethodCallIgnored
+        new HistoryRecordManager(app).onViewed(info)
                 .onErrorComplete()
-                .subscribe(id -> { }, e -> { }));
+                .subscribe(id -> { }, e -> { });
+    }
+
+    /* The Shorts tab remembers its feed, so it starts there again if it is created anew. */
+    private void rememberFeed() {
+        if (!standalone) {
+            RevampShortsSource.get().remember(items, Math.max(0, current));
+        }
+    }
+
+    /**
+     * Shows a new Shorts feed (tapping the Shorts tab again).
+     */
+    public void refresh() {
+        if (pager != null && !loadingFirst && !standalone) {
+            closeComments();
+            loadFirst();
+        }
+    }
+
+    /* ⋮ menu of a Short. */
+    private void showMoreMenu(final View anchor, final StreamInfo info) {
+        if (current < 0 || current >= items.size() || getActivity() == null) {
+            return;
+        }
+        final StreamInfoItem item = items.get(current);
+        final int shown = current;
+        final PopupMenu menu = new PopupMenu(
+                new ContextThemeWrapper(requireContext(), R.style.DarkPopupMenu), anchor);
+        final Menu m = menu.getMenu();
+        m.add(0, 1, 0, R.string.download);
+        m.add(0, 2, 1, R.string.revamp_watch_later_save);
+        m.add(0, 3, 2, R.string.revamp_play_background);
+        m.add(0, 4, 3, R.string.revamp_not_interested);
+        m.add(0, 5, 4, R.string.revamp_dont_recommend_channel);
+        menu.setOnMenuItemClickListener(menuItem -> {
+            final Context ctx = requireContext();
+            switch (menuItem.getItemId()) {
+                case 1:
+                    if (PermissionHelper.checkStoragePermissions(requireActivity(),
+                            PermissionHelper.DOWNLOAD_DIALOG_REQUEST_CODE)) {
+                        new DownloadDialog(ctx, info).show(
+                                requireActivity().getSupportFragmentManager(),
+                                "downloadDialog");
+                    }
+                    break;
+                case 2:
+                    RevampLocalList.WATCH_LATER.add(ctx, new StreamEntity(info));
+                    break;
+                case 3:
+                    pauseByUser();
+                    NavigationHelper.playOnBackgroundPlayer(ctx, new SinglePlayQueue(info),
+                            false);
+                    break;
+                case 4:
+                    RevampNotInterested.hideVideo(ctx, item);
+                    skipFrom(shown);
+                    break;
+                case 5:
+                    RevampNotInterested.hideChannel(ctx, item);
+                    skipFrom(shown);
+                    break;
+                default:
+                    return false;
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    /* After "No me interesa": thank the user and move on to the next Short. */
+    private void skipFrom(final int position) {
+        Toast.makeText(requireContext(), R.string.revamp_not_interested_done,
+                Toast.LENGTH_SHORT).show();
+        if (pager != null && current == position && position + 1 < items.size()) {
+            pager.smoothScrollToPosition(position + 1);
+        }
+    }
+
+    private void pauseByUser() {
+        if (active != null && currentHolder != null) {
+            userPaused = true;
+            active.player.pause();
+            currentHolder.paused.setVisibility(View.VISIBLE);
+            keepScreenOn(false);
+        }
     }
 
     /* Opens the uploader's channel. */
@@ -796,15 +938,54 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         return false;
     }
 
+    /* Dragging the top of the comments panel down closes it, like in the YouTube app. */
+    private final class CommentsDrag implements View.OnTouchListener {
+        private float downY;
+        private boolean dragging;
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouch(final View v, final MotionEvent e) {
+            final View panel = commentsPanel;
+            if (panel == null) {
+                return false;
+            }
+            final float dy = Math.max(0f, e.getRawY() - downY);
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downY = e.getRawY();
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!dragging && dy > ViewConfiguration.get(v.getContext())
+                            .getScaledTouchSlop()) {
+                        dragging = true;
+                    }
+                    if (dragging) {
+                        panel.setTranslationY(dy);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging && dy > panel.getHeight() * 0.25f) {
+                        closeComments();
+                    } else {
+                        panel.animate().translationY(0).setDuration(150).start();
+                    }
+                    dragging = false;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
     private void togglePause(final PageHolder holder) {
         if (holder != currentHolder || active == null) {
             return;
         }
         if (active.player.getPlayWhenReady()) {
-            userPaused = true;
-            active.player.pause();
-            holder.paused.setVisibility(View.VISIBLE);
-            keepScreenOn(false);
+            pauseByUser();
         } else {
             userPaused = false;
             active.player.play();
@@ -834,6 +1015,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
         final ImageView avatar;
         final TextView subscribe;
         final View likeBurst;
+        final View more;
 
         @SuppressLint("ClickableViewAccessibility")
         PageHolder(final View v) {
@@ -854,6 +1036,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
             avatar = v.findViewById(R.id.revamp_short_avatar);
             subscribe = v.findViewById(R.id.revamp_short_subscribe);
             likeBurst = v.findViewById(R.id.revamp_short_like_burst);
+            more = v.findViewById(R.id.revamp_short_more);
 
             // one tap pauses, two taps like
             final GestureDetector taps = new GestureDetector(v.getContext(),
@@ -933,6 +1116,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
             h.like.setOnClickListener(null);
             h.comments.setOnClickListener(null);
             h.share.setOnClickListener(null);
+            h.more.setOnClickListener(null);
             h.likeIcon.clearColorFilter();
             h.paused.setVisibility(View.GONE);
             h.spinner.setVisibility(View.GONE);

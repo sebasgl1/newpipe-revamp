@@ -576,6 +576,44 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                     + "duration = [" + duration + "], bufferPercent = [" + bufferPercent + "]");
         }
         binding.playbackLiveSync.setClickable(!player.isLiveEdge());
+        revampUpdateChapterLabel(currentProgress);
+    }
+
+    /** NewPipe Revamp: true while the seek bar is being dragged. */
+    private boolean revampSeeking;
+
+    /* NewPipe Revamp: the name of the current chapter above the seek bar. */
+    private void revampUpdateChapterLabel(final int progress) {
+        if (currentChapters.isEmpty() || revampSeeking) {
+            binding.revampChapterLabel.setVisibility(View.GONE);
+            return;
+        }
+        final StreamSegment chapter = getChapterAtMs(progress);
+        if (chapter == null || chapter.getTitle() == null || chapter.getTitle().isEmpty()) {
+            binding.revampChapterLabel.setVisibility(View.GONE);
+            return;
+        }
+        final String text = chapter.getTitle() + "  \u203A";
+        if (!text.contentEquals(binding.revampChapterLabel.getText())) {
+            binding.revampChapterLabel.setText(text);
+        }
+        if (binding.revampChapterLabel.getVisibility() != View.VISIBLE) {
+            binding.revampChapterLabel.setVisibility(View.VISIBLE);
+            binding.revampChapterLabel.setOnClickListener(v ->
+                    binding.segmentsButton.performClick());
+        }
+    }
+
+    /**
+     * NewPipe Revamp: shows the SponsorBlock segments on the seek bar.
+     *
+     * @param marks  start and end of each segment, in milliseconds
+     * @param colors one colour per segment
+     */
+    public void revampShowSegments(@NonNull final long[] marks, @NonNull final int[] colors) {
+        if (binding != null) {
+            binding.playbackSeekBar.setRevampMarks(marks, colors);
+        }
     }
 
     /**
@@ -684,6 +722,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         if (DEBUG) {
             Log.d(TAG, "onStartTrackingTouch() called with: seekBar = [" + seekBar + "]");
         }
+        revampSeeking = true;
+        binding.revampChapterLabel.setVisibility(View.GONE);
         if (player.getCurrentState() != STATE_PAUSED_SEEK) {
             player.changeState(STATE_PAUSED_SEEK);
         }
@@ -704,6 +744,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         if (DEBUG) {
             Log.d(TAG, "onStopTrackingTouch() called with: seekBar = [" + seekBar + "]");
         }
+        revampSeeking = false;
 
         player.seekTo(seekBar.getProgress());
         if (player.getExoPlayer().getDuration() == seekBar.getProgress()) {

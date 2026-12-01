@@ -74,6 +74,7 @@ import org.schabi.newpipe.extractor.services.peertube.PeertubeInstance;
 import org.schabi.newpipe.fragments.BackPressable;
 import org.schabi.newpipe.fragments.MainFragment;
 import org.schabi.newpipe.fragments.detail.VideoDetailFragment;
+import org.schabi.newpipe.player.notification.NotificationConstants;
 import org.schabi.newpipe.fragments.list.comments.CommentRepliesFragment;
 import org.schabi.newpipe.fragments.list.search.SearchFragment;
 import org.schabi.newpipe.local.feed.notifications.NotificationWorker;
@@ -631,11 +632,86 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         try {
-            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
-                    .setAspectRatio(new android.util.Rational(16, 9))
-                    .build());
+            enterPictureInPictureMode(revampPipParams(true));
         } catch (final IllegalStateException | IllegalArgumentException e) {
             Log.w(TAG, "Could not enter picture-in-picture", e);
+        }
+    }
+
+    /* The small window: 16:9, with rewind, play/pause and forward buttons. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+    private android.app.PictureInPictureParams revampPipParams(final boolean playing) {
+        final java.util.List<android.app.RemoteAction> actions = new java.util.ArrayList<>();
+        actions.add(revampPipAction(R.drawable.ic_revamp_fast_rewind,
+                R.string.revamp_pip_rewind, NotificationConstants.ACTION_FAST_REWIND, 1));
+        actions.add(playing
+                ? revampPipAction(R.drawable.ic_pause, R.string.pause,
+                        NotificationConstants.ACTION_PLAY_PAUSE, 2)
+                : revampPipAction(R.drawable.ic_play_arrow, R.string.play,
+                        NotificationConstants.ACTION_PLAY_PAUSE, 2));
+        actions.add(revampPipAction(R.drawable.ic_revamp_fast_forward,
+                R.string.revamp_pip_forward, NotificationConstants.ACTION_FAST_FORWARD, 3));
+        return new android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(new android.util.Rational(16, 9))
+                .setActions(actions)
+                .build();
+    }
+
+    /* A button of the small window: sends the same command as the notification's button. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+    private android.app.RemoteAction revampPipAction(final int icon, final int title,
+                                                     final String action, final int code) {
+        final android.app.PendingIntent intent = android.app.PendingIntent.getBroadcast(this,
+                code, new Intent(action).setPackage(getPackageName()),
+                android.app.PendingIntent.FLAG_IMMUTABLE
+                        | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        return new android.app.RemoteAction(
+                android.graphics.drawable.Icon.createWithResource(this, icon),
+                getString(title), getString(title), intent);
+    }
+
+    /**
+     * NewPipe Revamp: keeps the play/pause button of the small window up to date.
+     *
+     * @param playing whether the video is playing
+     */
+    public void revampOnPlaybackChanged(final boolean playing) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode()) {
+            try {
+                setPictureInPictureParams(revampPipParams(playing));
+            } catch (final IllegalStateException | IllegalArgumentException e) {
+                Log.w(TAG, "Could not update picture-in-picture", e);
+            }
+        }
+    }
+
+    /* Closing the small window stops the video, like in the YouTube app. */
+    private void revampPauseIfPipClosed() {
+        final Fragment player = getSupportFragmentManager()
+                .findFragmentById(R.id.fragment_player_holder);
+        if (player instanceof VideoDetailFragment) {
+            ((VideoDetailFragment) player).revampPause();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        // the small window is being closed: pause before the player decides to go on in the
+        // background (the "minimize on exit" setting applies to leaving the app, not to this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode()) {
+            revampPauseIfPipClosed();
+        }
+        super.onStop();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(final boolean isInPictureInPictureMode,
+                                              @NonNull final android.content.res.Configuration
+                                                      newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        if (!isInPictureInPictureMode && getLifecycle().getCurrentState()
+                == androidx.lifecycle.Lifecycle.State.CREATED) {
+            revampPauseIfPipClosed(); // left PiP by closing it (not by opening the app)
         }
     }
 

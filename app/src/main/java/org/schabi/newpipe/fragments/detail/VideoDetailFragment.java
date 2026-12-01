@@ -22,6 +22,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.database.ContentObserver;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
@@ -40,6 +41,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -68,6 +70,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.tabs.TabLayout;
 
 import org.schabi.newpipe.App;
+import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.databinding.FragmentVideoDetailBinding;
@@ -123,6 +126,7 @@ import org.schabi.newpipe.util.PlayButtonHelper;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.revamp.RevampAmbient;
+import org.schabi.newpipe.revamp.RevampDeArrow;
 import org.schabi.newpipe.revamp.RevampDislikes;
 import org.schabi.newpipe.revamp.RevampLikes;
 import org.schabi.newpipe.revamp.RevampLocalList;
@@ -1823,6 +1827,9 @@ public final class VideoDetailFragment
 
         animate(binding.detailThumbnailPlayButton, true, 200);
         binding.detailVideoTitleView.setText(title);
+        // NewPipe Revamp: the same DeArrow title as in the lists (if enabled)
+        RevampDeArrow.bind(binding.detailVideoTitleView, null, info.getServiceId(),
+                info.getUrl());
 
         binding.detailSubChannelThumbnailView.setVisibility(View.GONE);
 
@@ -2007,6 +2014,13 @@ public final class VideoDetailFragment
         binding.detailUploaderThumbnailView.setVisibility(View.VISIBLE);
     }
 
+    /** NewPipe Revamp: pauses the video (the picture-in-picture window was closed). */
+    public void revampPause() {
+        if (isPlayerAvailable() && player.isPlaying()) {
+            player.pause();
+        }
+    }
+
     /**
      * NewPipe Revamp: gets the player ready for picture-in-picture (only the video shows).
      *
@@ -2029,6 +2043,7 @@ public final class VideoDetailFragment
             return;
         }
         row.removeAllViews();
+        revampChapterShown = -1;
         final List<StreamSegment> chapters = info.getStreamSegments();
         if (chapters == null || chapters.size() < 2) {
             card.setVisibility(View.GONE);
@@ -2051,6 +2066,43 @@ public final class VideoDetailFragment
             row.addView(item);
         }
         card.setVisibility(View.VISIBLE);
+    }
+
+    /** Revamp: index of the chapter highlighted in the "Capítulos" row, or -1. */
+    private int revampChapterShown = -1;
+
+    /* Revamp: highlights the chapter being played and keeps it in view. */
+    private void revampHighlightChapter(final long positionMs) {
+        if (binding == null || currentInfo == null || !isPlayerAvailable()
+                || !player.getCurrentStreamInfo()
+                        .map(i -> i.getUrl().equals(currentInfo.getUrl())).orElse(false)) {
+            return;
+        }
+        final LinearLayout row = binding.getRoot().findViewById(R.id.revamp_chapters_row);
+        final List<StreamSegment> chapters = currentInfo.getStreamSegments();
+        if (row == null || chapters == null || row.getChildCount() != chapters.size()) {
+            return;
+        }
+        int index = -1;
+        for (int i = 0; i < chapters.size(); i++) {
+            if (chapters.get(i).getStartTimeSeconds() * 1000L <= positionMs) {
+                index = i;
+            }
+        }
+        if (index == revampChapterShown) {
+            return;
+        }
+        revampChapterShown = index;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            final TextView title = row.getChildAt(i).findViewById(R.id.revamp_chapter_title);
+            title.setTypeface(null, i == index ? Typeface.BOLD : Typeface.NORMAL);
+            row.getChildAt(i).setAlpha(index < 0 || i == index ? 1f : 0.6f);
+        }
+        if (index >= 0 && row.getParent() instanceof HorizontalScrollView) {
+            final View item = row.getChildAt(index);
+            ((HorizontalScrollView) row.getParent()).smoothScrollTo(
+                    Math.max(0, item.getLeft() - item.getWidth() / 2), 0);
+        }
     }
 
     /* Jumps to {@code ms} in this video, starting it in the main player if needed. */
@@ -2203,6 +2255,10 @@ public final class VideoDetailFragment
                                  final boolean shuffled,
                                  final PlaybackParameters parameters) {
         setOverlayPlayPauseImage(player != null && player.isPlaying());
+        if (activity instanceof MainActivity) {
+            ((MainActivity) activity).revampOnPlaybackChanged(player != null
+                    && player.isPlaying());
+        }
 
         switch (state) {
             case Player.STATE_PLAYING:
@@ -2226,6 +2282,7 @@ public final class VideoDetailFragment
             binding.revampOverlayProgress.setProgress(
                     (int) (1000L * currentProgress / duration));
         }
+        revampHighlightChapter(currentProgress);
         // Progress updates every second even if media is paused. It's useless until playing
         if (!player.isPlaying() || playQueue == null) {
             return;

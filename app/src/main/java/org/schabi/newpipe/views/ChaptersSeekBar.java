@@ -34,6 +34,12 @@ public final class ChaptersSeekBar extends FocusAwareSeekBar {
     @NonNull private List<StreamSegment> chapters = Collections.emptyList();
     private long durationSeconds = 0;
 
+    // NewPipe Revamp: SponsorBlock segments, drawn as coloured stretches of the bar
+    private static final float MARK_HEIGHT_DP = 3f;
+    private final Paint markPaint = new Paint();
+    @NonNull private long[] revampMarks = new long[0];
+    @NonNull private int[] revampMarkColors = new int[0];
+
     public ChaptersSeekBar(@NonNull final Context context) {
         super(context);
         init();
@@ -53,6 +59,7 @@ public final class ChaptersSeekBar extends FocusAwareSeekBar {
     }
 
     private void init() {
+        markPaint.setStyle(Paint.Style.FILL);
         gapPaint.setStyle(Paint.Style.FILL);
         gapPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
     }
@@ -70,8 +77,49 @@ public final class ChaptersSeekBar extends FocusAwareSeekBar {
         invalidate();
     }
 
+    /**
+     * NewPipe Revamp: segments to show on the bar (SponsorBlock).
+     *
+     * @param marks  start and end of each segment, in the units of the bar (milliseconds)
+     * @param colors one colour per segment
+     */
+    public void setRevampMarks(@NonNull final long[] marks, @NonNull final int[] colors) {
+        if (marks != revampMarks) {
+            revampMarks = marks;
+            revampMarkColors = colors;
+            invalidate();
+        }
+    }
+
+    /* Draws the SponsorBlock segments over the track, under the thumb. */
+    private void drawRevampMarks(@NonNull final Canvas canvas) {
+        final int max = getMax();
+        final float trackWidth = getWidth() - getPaddingLeft() - getPaddingRight();
+        if (max <= 0 || trackWidth <= 0) {
+            return;
+        }
+        final float half = MARK_HEIGHT_DP * getResources().getDisplayMetrics().density / 2f;
+        final float cy = getPaddingTop() + (getHeight() - getPaddingTop()
+                - getPaddingBottom()) / 2f;
+        for (int i = 0; i + 1 < revampMarks.length; i += 2) {
+            final float x1 = getPaddingLeft() + trackWidth * Math.min(1f,
+                    revampMarks[i] / (float) max);
+            final float x2 = getPaddingLeft() + trackWidth * Math.min(1f,
+                    revampMarks[i + 1] / (float) max);
+            markPaint.setColor(i / 2 < revampMarkColors.length
+                    ? revampMarkColors[i / 2] : 0xFF00D400);
+            canvas.drawRect(x1, cy - half, x2, cy + half, markPaint);
+        }
+    }
+
     @Override
     protected void onDraw(@NonNull final Canvas canvas) {
+        if (revampMarks.length > 0 && (chapters.isEmpty() || durationSeconds <= 0)) {
+            super.onDraw(canvas);
+            drawRevampMarks(canvas);
+            redrawThumb(canvas);
+            return;
+        }
         if (chapters.isEmpty() || durationSeconds <= 0) {
             super.onDraw(canvas);
             return;
@@ -99,8 +147,13 @@ public final class ChaptersSeekBar extends FocusAwareSeekBar {
         }
 
         canvas.restoreToCount(sc);
+        drawRevampMarks(canvas);
 
         // Redraw the thumb on top so it visually overlaps the gaps
+        redrawThumb(canvas);
+    }
+
+    private void redrawThumb(@NonNull final Canvas canvas) {
         final Drawable thumb = getThumb();
         if (thumb != null) {
             final int thumbSave = canvas.save();

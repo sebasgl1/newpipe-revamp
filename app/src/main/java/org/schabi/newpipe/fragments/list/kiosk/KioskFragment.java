@@ -353,8 +353,15 @@ public class KioskFragment extends BaseListInfoFragment<StreamInfoItem, KioskInf
                 source.reset();
                 final List<StreamInfoItem> items = source.nextBatch(ctx, service);
                 if (items.isEmpty()) {
-                    // no history yet (or offline): show the kiosk's own videos
-                    return KioskInfo.getInfo(NewPipe.getService(service), kioskUrl);
+                    // no history yet: a mix of the topic lists; offline: the kiosk itself
+                    final List<StreamInfoItem> mix = source.starterMix(service);
+                    if (mix.isEmpty()) {
+                        return KioskInfo.getInfo(NewPipe.getService(service), kioskUrl);
+                    }
+                    final KioskInfo info = revampEmptyKiosk(service);
+                    info.setRelatedItems(mix);
+                    info.setNextPage(null);
+                    return info;
                 }
                 final KioskInfo info = revampEmptyKiosk(service);
                 info.setRelatedItems(items);

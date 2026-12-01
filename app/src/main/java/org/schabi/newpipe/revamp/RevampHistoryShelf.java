@@ -1,6 +1,7 @@
 package org.schabi.newpipe.revamp;
 
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,11 +12,13 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.image.CoilHelper;
@@ -145,9 +148,26 @@ public final class RevampHistoryShelf {
         setProgress(v, progress, durationMs);
         ((TextView) v.findViewById(R.id.revamp_item_title)).setText(s.getTitle());
         ((TextView) v.findViewById(R.id.revamp_item_channel)).setText(s.getUploader());
-        v.setOnClickListener(view -> NavigationHelper.openVideoDetailFragment(context, fm,
-                s.getServiceId(), s.getUrl(), s.getTitle(), null, false));
+        v.setOnClickListener(view -> open(context, fm, s));
         return v;
+    }
+
+    /* Opens a video of the row: Shorts in the Shorts player, the rest in the normal one. */
+    private static void open(final Context context, final FragmentManager fm,
+                             final StreamEntity s) {
+        Context c = context;
+        while (c instanceof ContextWrapper && !(c instanceof FragmentActivity)) {
+            c = ((ContextWrapper) c).getBaseContext();
+        }
+        if (c instanceof FragmentActivity && RevampShortsHistory.isShort(context, s.getUrl())) {
+            final StreamInfoItem item = s.toStreamInfoItem();
+            item.setShortFormContent(true);
+            RevampShortsPlayerFragment.open((FragmentActivity) c,
+                    Collections.singletonList(item), item);
+            return;
+        }
+        NavigationHelper.openVideoDetailFragment(context, fm,
+                s.getServiceId(), s.getUrl(), s.getTitle(), null, false);
     }
 
     private static void setProgress(final View item, final long progress,

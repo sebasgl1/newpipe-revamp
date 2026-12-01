@@ -5,11 +5,13 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 
 import org.schabi.newpipe.NewPipeDatabase;
+import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.ListExtractor;
 import org.schabi.newpipe.extractor.Page;
 import org.schabi.newpipe.extractor.ServiceList;
+import org.schabi.newpipe.extractor.kiosk.KioskList;
 import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
@@ -130,6 +132,62 @@ public final class RevampForYou {
         return out;
     }
 
+    /**
+     * For someone without history yet: a mix of the service's topic lists (music, games,
+     * podcasts…) instead of a single one. YouTube's default list is now only live streams.
+     *
+     * @param service the streaming service
+     * @return up to 40 videos, or nothing if every list failed (offline)
+     */
+    @NonNull
+    public List<StreamInfoItem> starterMix(final int service) {
+        final List<String> ids = new ArrayList<>();
+        final KioskList kiosks;
+        try {
+            kiosks = NewPipe.getService(service).getKioskList();
+            ids.addAll(kiosks.getAvailableKiosks());
+        } catch (final Exception e) {
+            return Collections.emptyList();
+        }
+        ids.remove("Live"); // YouTube: only live streams, not a good first impression
+        final List<List<StreamInfoItem>> lists = Observable.fromIterable(ids)
+                .concatMapEager(id -> Observable.fromCallable(() -> {
+                    final String url = kiosks.getListLinkHandlerFactoryByType(id)
+                            .fromId(id).getUrl();
+                    final List<StreamInfoItem> videos = new ArrayList<>();
+                    for (final InfoItem i : ExtractorHelper.getKioskInfo(service, url, false)
+                            .blockingGet().getRelatedItems()) {
+                        if (i instanceof StreamInfoItem
+                                && !((StreamInfoItem) i).isShortFormContent()
+                                && !RevampPaidFilter.isPaid(i)) {
+                            videos.add((StreamInfoItem) i);
+                        }
+                    }
+                    Collections.shuffle(videos);
+                    return videos;
+                }).onErrorReturnItem(Collections.emptyList()).subscribeOn(Schedulers.io()))
+                .toList()
+                .blockingGet();
+        // one from each list in turn
+        final List<StreamInfoItem> out = new ArrayList<>();
+        final Set<String> urls = new HashSet<>();
+        for (int i = 0; out.size() < 40; i++) {
+            boolean any = false;
+            for (final List<StreamInfoItem> list : lists) {
+                if (i < list.size()) {
+                    any = true;
+                    if (urls.add(list.get(i).getUrl())) {
+                        out.add(list.get(i));
+                    }
+                }
+            }
+            if (!any) {
+                break;
+            }
+        }
+        return out;
+    }
+
     private void prepare(final Context context, final int service) {
         tasks.clear();
         skip.clear();
@@ -158,8 +216,11 @@ public final class RevampForYou {
             for (final StreamStatisticsEntry e : watched) {
                 final String url = e.getStreamEntity().getUrl();
                 skip.add(RevampNotInterested.videoKey(url)); // watched: do not recommend
+                // Shorts are left out as seeds: their related videos are mostly more Shorts,
+                // and a few minutes of Shorts would push every normal video out
                 if (e.getStreamEntity().getServiceId() == service
-                        && related.size() < MAX_WATCHED_SEEDS) {
+                        && related.size() < MAX_WATCHED_SEEDS
+                        && !RevampShortsHistory.isShort(context, url)) {
                     related.add(new Task(null, url, related.size() < 3 ? 6 : 4));
                 }
             }

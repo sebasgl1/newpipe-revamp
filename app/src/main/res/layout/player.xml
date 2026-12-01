@@ -480,6 +480,30 @@
 
             </LinearLayout>
 
+            <!-- NewPipe Revamp: capítulo actual sobre la barra, como en YouTube (tocar = lista) -->
+            <org.schabi.newpipe.views.NewPipeTextView
+                android:id="@+id/revampChapterLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_above="@+id/bottomControls"
+                android:layout_alignParentStart="true"
+                android:layout_alignParentLeft="true"
+                android:layout_marginStart="@dimen/player_main_controls_padding"
+                android:layout_marginLeft="@dimen/player_main_controls_padding"
+                android:background="?attr/selectableItemBackground"
+                android:ellipsize="end"
+                android:maxWidth="260dp"
+                android:maxLines="1"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="4dp"
+                android:shadowColor="#99000000"
+                android:shadowRadius="3"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                android:visibility="gone"
+                tools:text="Intro  ›"
+                tools:visibility="visible" />
+
             <LinearLayout
                 android:id="@+id/bottomControls"
                 android:layout_width="match_parent"

@@ -89,4 +89,7 @@
     <string name="revamp_pip_title">Imagen en imagen</string>
     <string name="revamp_pip_summary">Si sales de la app mientras se reproduce un video, sigue en una ventana pequeña</string>
     <string name="revamp_chapters">Capítulos</string>
+    <string name="revamp_play_background">Reproducir en segundo plano</string>
+    <string name="revamp_pip_rewind">Retroceder</string>
+    <string name="revamp_pip_forward">Adelantar</string>
 </resources>

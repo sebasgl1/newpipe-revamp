@@ -22,7 +22,10 @@ import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.util.image.CoilHelper;
 
+import java.util.concurrent.Executors;
+
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Scheduler;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 
@@ -38,6 +41,13 @@ public final class RevampDeArrow {
             "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=%s&time=%s";
     private static final LruCache<String, Branding> CACHE = new LruCache<>(600);
     private static final Branding NONE = new Branding(null, null);
+    /** Not asked: the view moved on to another video while waiting its turn. */
+    private static final Branding SKIPPED = new Branding(null, null);
+    /*
+     * At most three questions to DeArrow at the same time: scrolling fast through a long list
+     * would otherwise send dozens at once (and the server may then refuse them).
+     */
+    private static final Scheduler POOL = Schedulers.from(Executors.newFixedThreadPool(3));
 
     /** What DeArrow has for a video (null = keep the original). */
     @VisibleForTesting
@@ -69,12 +79,25 @@ public final class RevampDeArrow {
      */
     public static void bind(@NonNull final TextView title, @Nullable final ImageView thumb,
                             @NonNull final StreamInfoItem item) {
+        bind(title, thumb, item.getServiceId(), item.getUrl());
+    }
+
+    /**
+     * Shows the DeArrow title (and thumbnail, if given a view for it) of a video.
+     *
+     * @param title     the title view (already showing the original title)
+     * @param thumb     the thumbnail view, or null to leave the thumbnail alone
+     * @param serviceId the video's service
+     * @param url       the video's url
+     */
+    public static void bind(@NonNull final TextView title, @Nullable final ImageView thumb,
+                            final int serviceId, @Nullable final String url) {
         final Context ctx = title.getContext();
-        if (item.getServiceId() != ServiceList.YouTube.getServiceId() || !isEnabled(ctx)) {
+        if (serviceId != ServiceList.YouTube.getServiceId() || !isEnabled(ctx)) {
             title.setTag(R.id.revamp_dearrow_tag, null);
             return;
         }
-        final String id = RevampShortsSource.videoId(item.getUrl());
+        final String id = RevampShortsSource.videoId(url);
         title.setTag(R.id.revamp_dearrow_tag, id);
         if (id == null) {
             return;
@@ -86,12 +109,20 @@ public final class RevampDeArrow {
         }
         final Context app = ctx.getApplicationContext();
         //noinspection ResultOfMethodCallIgnored
-        Single.fromCallable(() -> fetch(app, id))
-                .subscribeOn(Schedulers.io())
+        Single.fromCallable(() -> {
+                    // its turn came, but the view may show another video by now
+                    if (!id.equals(title.getTag(R.id.revamp_dearrow_tag))) {
+                        return SKIPPED;
+                    }
+                    return fetch(app, id);
+                })
+                .subscribeOn(POOL)
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(branding -> {
-                    CACHE.put(id, branding);
-                    show(title, thumb, id, branding);
+                    if (branding != SKIPPED) {
+                        CACHE.put(id, branding);
+                        show(title, thumb, id, branding);
+                    }
                 }, e -> CACHE.put(id, NONE));
     }
 

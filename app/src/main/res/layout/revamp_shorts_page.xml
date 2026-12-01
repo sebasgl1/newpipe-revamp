@@ -136,6 +136,17 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <!-- ⋮ más opciones: descargar, ver más tarde, segundo plano, no me interesa -->
+        <ImageButton
+            android:id="@+id/revamp_short_more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/more_options"
+            android:src="@drawable/ic_more_vert"
+            app:tint="@color/white" />
     </LinearLayout>
 
     <!-- pulgar grande del doble toque -->

@@ -84,6 +84,11 @@ public final class RevampSponsorBlock {
     }
 
     private List<Segment> segments = Collections.emptyList();
+    private static final long[] NO_MARKS = new long[0];
+    private static final int[] NO_COLORS = new int[0];
+    /** The segments as start/end pairs, for drawing them on the seek bar. */
+    private long[] marks = NO_MARKS;
+    private int[] markColors = NO_COLORS;
     private String videoId = "";
     private Disposable loading;
     @Nullable
@@ -101,6 +106,66 @@ public final class RevampSponsorBlock {
                 .getString(context.getString(R.string.revamp_sponsorblock_mode_key), "auto"));
     }
 
+    private void setSegments(@NonNull final List<Segment> list) {
+        segments = list;
+        if (list.isEmpty()) {
+            marks = NO_MARKS;
+            markColors = NO_COLORS;
+            return;
+        }
+        final long[] m = new long[list.size() * 2];
+        final int[] c = new int[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            m[i * 2] = list.get(i).start;
+            m[i * 2 + 1] = list.get(i).end;
+            c[i] = color(list.get(i).category);
+        }
+        marks = m;
+        markColors = c;
+    }
+
+    /**
+     * The segments, for drawing them on the seek bar.
+     *
+     * @return start/end pairs in milliseconds (the same array until the segments change)
+     */
+    @NonNull
+    public long[] getMarks() {
+        return marks;
+    }
+
+    /**
+     * The colour of each segment.
+     *
+     * @return one colour per segment, matching {@link #getMarks()}
+     */
+    @NonNull
+    public int[] getMarkColors() {
+        return markColors;
+    }
+
+    /* The colours SponsorBlock uses for each kind of segment. */
+    private static int color(final String category) {
+        switch (category) {
+            case "selfpromo":
+                return 0xFFFFFF00;
+            case "interaction":
+                return 0xFFCC00FF;
+            case "intro":
+                return 0xFF00FFFF;
+            case "outro":
+                return 0xFF0202ED;
+            case "preview":
+                return 0xFF008FD6;
+            case "music_offtopic":
+                return 0xFFFF9900;
+            case "filler":
+                return 0xFF7300FF;
+            default:
+                return 0xFF00D400; // sponsor
+        }
+    }
+
     private static Set<String> categories(@NonNull final Context context) {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         final Set<String> set = prefs.getStringSet(
@@ -116,7 +181,7 @@ public final class RevampSponsorBlock {
             return;
         }
         videoId = id;
-        segments = Collections.emptyList();
+        setSegments(Collections.emptyList());
         hideButton();
         if (loading != null) {
             loading.dispose();
@@ -134,9 +199,9 @@ public final class RevampSponsorBlock {
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(list -> {
                     if (id.equals(videoId)) {
-                        segments = list;
+                        setSegments(list);
                     }
-                }, e -> segments = Collections.emptyList());
+                }, e -> setSegments(Collections.emptyList()));
     }
 
     private static List<Segment> fetch(final String id, final Set<String> wanted)
@@ -297,7 +362,7 @@ public final class RevampSponsorBlock {
             loading.dispose();
         }
         hideButton();
-        segments = Collections.emptyList();
+        setSegments(Collections.emptyList());
         videoId = "";
     }
 }

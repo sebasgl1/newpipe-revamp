@@ -101,4 +101,7 @@
     <string name="revamp_pip_title">Picture-in-picture</string>
     <string name="revamp_pip_summary">If you leave the app while a video plays, it keeps playing in a small window</string>
     <string name="revamp_chapters">Chapters</string>
+    <string name="revamp_play_background">Play in background</string>
+    <string name="revamp_pip_rewind">Rewind</string>
+    <string name="revamp_pip_forward">Fast-forward</string>
 </resources>

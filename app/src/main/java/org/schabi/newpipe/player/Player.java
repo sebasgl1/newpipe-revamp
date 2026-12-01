@@ -1029,6 +1029,9 @@ public final class Player implements PlaybackListener, Listener {
                 if (skipTo > 0) {
                     seekTo(skipTo);
                 }
+                // and show them on the seek bar
+                UIs.get(VideoPlayerUi.class).ifPresent(ui -> ui.revampShowSegments(
+                        revampSponsorBlock.getMarks(), revampSponsorBlock.getMarkColors()));
             }
         }
     }
