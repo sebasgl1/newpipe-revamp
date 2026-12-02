@@ -93,13 +93,8 @@
     <string name="revamp_pip_rewind">Retroceder</string>
     <string name="revamp_pip_forward">Adelantar</string>
     <string name="revamp_floating_opacity">Transparencia</string>
-    <string name="revamp_floating_ghost">Tocar a través de la ventana</string>
-    <string name="revamp_floating_ghost_on">Ahora tocas lo que hay detrás. Toca el ojo o el botón de la notificación para volver a usar la ventana</string>
-    <string name="revamp_floating_ghost_off">Volver a usar la ventana</string>
     <string name="revamp_pip_mode_title">Ventana al salir de la app</string>
     <string name="revamp_pip_mode_floating">Ventana flotante (con transparencia)</string>
     <string name="revamp_pip_mode_system">Imagen en imagen de Android</string>
-    <string name="revamp_touch_behind">Tocar detrás</string>
-    <string name="revamp_touch_window">Tocar ventana</string>
     <string name="revamp_floating_open_app">Abrir en la app</string>
 </resources>

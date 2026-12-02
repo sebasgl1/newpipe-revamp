@@ -106,13 +106,8 @@
     <string name="revamp_pip_rewind">Rewind</string>
     <string name="revamp_pip_forward">Fast-forward</string>
     <string name="revamp_floating_opacity">Transparency</string>
-    <string name="revamp_floating_ghost">Touch through the window</string>
-    <string name="revamp_floating_ghost_on">Touches now go to what is behind the window. Tap the eye or the notification button to use it again</string>
-    <string name="revamp_floating_ghost_off">Use the window again</string>
     <string name="revamp_pip_mode_title">Window when leaving the app</string>
     <string name="revamp_pip_mode_floating">Floating window (transparency)</string>
     <string name="revamp_pip_mode_system">Android picture-in-picture</string>
-    <string name="revamp_touch_behind">Touch behind</string>
-    <string name="revamp_touch_window">Touch window</string>
     <string name="revamp_floating_open_app">Open in the app</string>
 </resources>

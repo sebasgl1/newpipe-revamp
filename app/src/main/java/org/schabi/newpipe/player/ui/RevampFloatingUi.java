@@ -9,7 +9,6 @@ import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,7 +23,6 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -39,7 +37,6 @@ import com.google.android.exoplayer2.video.VideoSize;
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.player.Player;
-import org.schabi.newpipe.player.notification.NotificationConstants;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.util.DeviceUtils;
 import org.schabi.newpipe.util.NavigationHelper;
@@ -48,8 +45,8 @@ import org.schabi.newpipe.views.RevampFloatingView;
 /**
  * NewPipe Revamp: the floating window, written from scratch. It is a single small window with
  * the video, a few buttons and simple gestures, and nothing else on screen (no full-screen
- * layer for closing, which on some phones blocked the touches). It can be made see-through,
- * and it can let touches go to the app behind it.
+ * layer for closing, which on some phones blocked the touches). It can be made see-through:
+ * only the video fades, the window itself stays solid for Android, so touches always reach it.
  */
 public final class RevampFloatingUi extends PlayerUi implements RevampFloatingView.Listener {
     private static final String TAG = "RevampFloatingUi";
@@ -63,9 +60,6 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
     private static final int[] OPACITY_STEPS = {100, 85, 70, 55, 40, 25};
     private static final long CONTROLS_TIMEOUT = 3000;
     private static final float TOSS_VELOCITY = 1800f;
-    /* Android lets touches go through a window up to 80 % opacity (phones may change it) */
-    private static final float PASS_THROUGH_DEFAULT = 0.8f;
-    private static final float PASS_THROUGH_MARGIN = 0.05f;
     /* height divided by width; 16:9 until the video says otherwise */
     private static final float DEFAULT_RATIO = 9f / 16f;
 
@@ -83,8 +77,6 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
     private View controls;
     private ImageButton playButton;
     @Nullable
-    private ImageView handle;
-    @Nullable
     private ValueAnimator snapAnimator;
 
     private float ratio = DEFAULT_RATIO;
@@ -93,8 +85,6 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
     private int dragStartX;
     private int dragStartY;
     private float resizeWidth;
-    /* touches go to the app behind the window */
-    private boolean touchThrough;
 
     public RevampFloatingUi(@NonNull final Player player) {
         super(player);
@@ -141,7 +131,6 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
             snapAnimator.cancel();
         }
         detachVideo();
-        removeHandle();
         if (root != null) {
             root.setListener(null);
             try {
@@ -175,8 +164,6 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
             showControls();
         });
         root.findViewById(R.id.revampFloatingOpacity).setOnClickListener(v -> nextOpacity());
-        root.findViewById(R.id.revampFloatingGhost).setOnClickListener(v ->
-                setTouchThrough(true));
 
         // rounded corners, like Android's picture-in-picture window
         final float radius = DeviceUtils.dpToPx(12, context);
@@ -192,7 +179,7 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         // compat attributes do not apply)
         final ColorStateList white = ColorStateList.valueOf(Color.WHITE);
         for (final int id : new int[]{R.id.revampFloatingClose, R.id.revampFloatingExpand,
-                R.id.revampFloatingPlay, R.id.revampFloatingOpacity, R.id.revampFloatingGhost}) {
+                R.id.revampFloatingPlay, R.id.revampFloatingOpacity}) {
             ImageViewCompat.setImageTintList(root.findViewById(id), white);
         }
 
@@ -204,8 +191,8 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         params.gravity = Gravity.TOP | Gravity.START;
         params.x = prefs.getInt(KEY_X, screenWidth - width - DeviceUtils.dpToPx(8, context));
         params.y = prefs.getInt(KEY_Y, screenHeight / 2);
-        params.alpha = opacity() / 100f;
         clampPosition();
+        applyOpacity();
         try {
             windowManager.addView(root, params);
         } catch (final RuntimeException e) {
@@ -230,20 +217,33 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         if (player.isPlaying()) {
             flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         }
-        if (touchThrough) {
-            flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        }
         return flags;
     }
 
-    private void applyFlagsAndAlpha() {
+    private void applyFlags() {
         if (params == null) {
             return;
         }
-        params.flags = baseFlags();
+        final int flags = baseFlags();
+        if (params.flags != flags) {
+            params.flags = flags;
+            updateLayout();
+        }
+    }
+
+    /*
+     * See-through video: the video and the black behind it fade, the buttons stay clear.
+     * The window keeps full opacity for Android, so it always takes its touches.
+     */
+    private void applyOpacity() {
+        if (root == null || videoView == null) {
+            return;
+        }
         final float alpha = opacity() / 100f;
-        params.alpha = touchThrough ? Math.min(alpha, passThroughAlpha()) : alpha;
-        updateLayout();
+        videoView.setAlpha(alpha);
+        if (root.getBackground() != null) {
+            root.getBackground().mutate().setAlpha(Math.round(alpha * 255));
+        }
     }
 
     private void updateLayout() {
@@ -302,7 +302,7 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
             loading.setVisibility(View.GONE);
         }
         updatePlayButton();
-        applyFlagsAndAlpha(); // keeps the screen on
+        applyFlags(); // keeps the screen on
     }
 
     @Override
@@ -320,7 +320,7 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
             loading.setVisibility(View.GONE);
         }
         updatePlayButton();
-        applyFlagsAndAlpha();
+        applyFlags();
     }
 
     @Override
@@ -330,10 +330,8 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
             loading.setVisibility(View.GONE);
         }
         updatePlayButton();
-        applyFlagsAndAlpha();
-        if (!touchThrough) {
-            showControlsKept(); // replay button
-        }
+        applyFlags();
+        showControlsKept(); // replay button
     }
 
     private void updatePlayButton() {
@@ -356,16 +354,13 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
     public void onBroadcastReceived(final Intent intent) {
         super.onBroadcastReceived(intent);
         final String action = intent.getAction();
-        if (NotificationConstants.ACTION_REVAMP_TOUCH.equals(action)) {
-            setTouchThrough(!touchThrough);
-        } else if (Intent.ACTION_CONFIGURATION_CHANGED.equals(action)) {
+        if (Intent.ACTION_CONFIGURATION_CHANGED.equals(action)) {
             updateScreenSize();
             if (params != null) {
                 params.width = clampWidth(params.width);
                 params.height = heightFor(params.width);
                 clampPosition();
                 updateLayout();
-                placeHandle();
             }
         } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
             // no video while the screen is off: saves data and battery
@@ -411,115 +406,10 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
             }
         }
         player.getPrefs().edit().putInt(KEY_OPACITY, next).apply();
-        applyFlagsAndAlpha();
+        applyOpacity();
         Toast.makeText(context, context.getString(R.string.revamp_floating_opacity) + ": "
                 + next + " %", Toast.LENGTH_SHORT).show();
         showControls();
-    }
-
-    /*
-     * The most opacity a window may have for touches to go through it, a little lower to be
-     * safe. Android 12+ says it (phones may change it).
-     */
-    private float passThroughAlpha() {
-        float max = PASS_THROUGH_DEFAULT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            final InputManager input = ContextCompat.getSystemService(context,
-                    InputManager.class);
-            if (input != null) {
-                max = input.getMaximumObscuringOpacityForTouch();
-            }
-        }
-        return MathUtils.clamp(max - PASS_THROUGH_MARGIN, 0.05f, 1f);
-    }
-
-    /*//////////////////////////////////////////////////////////////////////////
-    // Touch through
-    //////////////////////////////////////////////////////////////////////////*/
-
-    /**
-     * NewPipe Revamp: whether touches go through the window to the app behind.
-     *
-     * @return true while touches go through
-     */
-    public boolean isTouchThrough() {
-        return touchThrough;
-    }
-
-    private void setTouchThrough(final boolean on) {
-        if (root == null || touchThrough == on) {
-            return;
-        }
-        touchThrough = on;
-        hideControlsNow();
-        applyFlagsAndAlpha();
-        if (on) {
-            addHandle();
-            Toast.makeText(context, R.string.revamp_floating_ghost_on, Toast.LENGTH_LONG)
-                    .show();
-        } else {
-            removeHandle();
-        }
-        // the notification's button shows the new mode
-        context.sendBroadcast(new Intent(NotificationConstants.ACTION_RECREATE_NOTIFICATION)
-                .setPackage(context.getPackageName()));
-    }
-
-    /* A small eye, in its own window next to the video, turns touch-through off. */
-    private void addHandle() {
-        if (handle != null || windowManager == null) {
-            return;
-        }
-        final int size = DeviceUtils.dpToPx(36, context);
-        final int pad = DeviceUtils.dpToPx(8, context);
-        final ImageView eye = new ImageView(context);
-        eye.setImageResource(R.drawable.ic_visibility_on);
-        eye.setBackgroundResource(R.drawable.revamp_floating_handle_bg);
-        eye.setPadding(pad, pad, pad, pad);
-        eye.setContentDescription(context.getString(R.string.revamp_floating_ghost_off));
-        eye.setOnClickListener(v -> setTouchThrough(false));
-        final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size, size,
-                windowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.START;
-        try {
-            windowManager.addView(eye, lp);
-            handle = eye;
-            placeHandle();
-        } catch (final RuntimeException e) {
-            Log.w(TAG, "Could not show the touch-through eye", e);
-        }
-    }
-
-    /* The eye sits on the top corner of the window that faces the middle of the screen. */
-    private void placeHandle() {
-        if (handle == null || params == null || windowManager == null
-                || handle.getParent() == null) {
-            return;
-        }
-        final WindowManager.LayoutParams lp =
-                (WindowManager.LayoutParams) handle.getLayoutParams();
-        final boolean onLeft = params.x + params.width / 2 < screenWidth / 2;
-        final int x = onLeft ? params.x + params.width - lp.width / 2
-                : params.x - lp.width / 2;
-        lp.x = MathUtils.clamp(x, 0, Math.max(0, screenWidth - lp.width));
-        lp.y = MathUtils.clamp(params.y - lp.height / 2, 0,
-                Math.max(0, screenHeight - lp.height));
-        windowManager.updateViewLayout(handle, lp);
-    }
-
-    private void removeHandle() {
-        if (handle != null) {
-            try {
-                if (windowManager != null && handle.getParent() != null) {
-                    windowManager.removeView(handle);
-                }
-            } catch (final IllegalArgumentException e) {
-                Log.w(TAG, "Could not remove the touch-through eye", e);
-            }
-            handle = null;
-        }
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -695,7 +585,6 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
                 .putInt(KEY_X, params.x)
                 .putInt(KEY_Y, params.y)
                 .apply();
-        placeHandle();
     }
 
     /* The area the window may use: the screen without the navigation bar and the notch. */

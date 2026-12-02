@@ -253,21 +253,15 @@ public final class NotificationUtil {
     @SuppressLint("RestrictedApi")
     private void updateActions(final NotificationCompat.Builder builder) {
         builder.mActions.clear();
-        // NewPipe Revamp: with the floating window open, the fourth button switches touches
-        @Nullable final NotificationActionData touch =
-                NotificationActionData.revampTouchToggle(player);
         for (int i = 0; i < 5; ++i) {
-            if (i == 3 && touch != null) {
-                addAction(builder, touch);
-            } else {
-                addAction(builder, NotificationActionData
-                        .fromNotificationActionEnum(player, notificationSlots[i]));
-            }
+            addAction(builder, notificationSlots[i]);
         }
     }
 
     private void addAction(final NotificationCompat.Builder builder,
-                           @Nullable final NotificationActionData data) {
+                           @NotificationConstants.Action final int slot) {
+        @Nullable final NotificationActionData data =
+                NotificationActionData.fromNotificationActionEnum(player, slot);
         if (data == null) {
             return;
         }
