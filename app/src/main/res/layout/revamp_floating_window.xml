@@ -20,6 +20,18 @@
         android:indeterminateTint="@color/white"
         android:visibility="gone" />
 
+    <!-- diagnóstico temporal: cuántos toques llegan a la ventana -->
+    <TextView
+        android:id="@+id/revampFloatingDebug"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:background="#B3000000"
+        android:padding="3dp"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp"
+        tools:text="dentro 0 · fuera 0" />
+
     <!-- controles: aparecen al tocar la ventana y se ocultan solos -->
     <FrameLayout
         android:id="@+id/revampFloatingControls"

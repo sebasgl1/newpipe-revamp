@@ -208,6 +208,7 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         clampPosition();
         try {
             windowManager.addView(root, params);
+            showDebugInfo();
         } catch (final RuntimeException e) {
             Log.e(TAG, "Could not show the floating window", e);
             root = null;
@@ -226,7 +227,9 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
     private int baseFlags() {
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
+                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                // temporary diagnosis: also tell us about touches outside the window
+                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
         if (player.isPlaying()) {
             flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         }
@@ -250,7 +253,19 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         if (root != null && params != null && windowManager != null
                 && root.getParent() != null) {
             windowManager.updateViewLayout(root, params);
+            showDebugInfo();
         }
+    }
+
+    /* Temporary diagnosis: the window's settings, under the touch counters. */
+    private void showDebugInfo() {
+        if (root == null || params == null) {
+            return;
+        }
+        root.setDebug(root.findViewById(R.id.revampFloatingDebug), String.format(
+                java.util.Locale.ROOT, "flags %x · alpha %.2f · max %.2f · %dx%d @%d,%d",
+                params.flags, params.alpha, passThroughAlpha() + PASS_THROUGH_MARGIN,
+                params.width, params.height, params.x, params.y));
     }
 
     /*//////////////////////////////////////////////////////////////////////////

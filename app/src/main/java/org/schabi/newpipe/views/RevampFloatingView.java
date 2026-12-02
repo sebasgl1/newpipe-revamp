@@ -6,6 +6,7 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -78,6 +79,15 @@ public class RevampFloatingView extends FrameLayout {
     @Nullable
     private VelocityTracker velocityTracker;
 
+    /* temporary diagnosis: touches that reach the window, inside it and outside it */
+    @Nullable
+    private TextView debugView;
+    @Nullable
+    private String debugInfo;
+    private int touchesInside;
+    private int touchesOutside;
+    private String lastAction = "-";
+
     public RevampFloatingView(@NonNull final Context context) {
         this(context, null);
     }
@@ -99,8 +109,39 @@ public class RevampFloatingView extends FrameLayout {
         releaseTracker();
     }
 
+    /**
+     * Temporary diagnosis: shows how many touches reach the window.
+     *
+     * @param view the text to write in
+     * @param info a second line with the window's settings
+     */
+    public void setDebug(@Nullable final TextView view, @Nullable final String info) {
+        debugView = view;
+        debugInfo = info;
+        showDebug();
+    }
+
+    private void showDebug() {
+        if (debugView != null) {
+            debugView.setText("dentro " + touchesInside + " · fuera " + touchesOutside
+                    + " · " + lastAction + (debugInfo == null ? "" : "\n" + debugInfo));
+        }
+    }
+
     @Override
     public boolean dispatchTouchEvent(final MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+            touchesOutside++;
+            lastAction = "OUTSIDE";
+            showDebug();
+            return true;
+        }
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            touchesInside++;
+        }
+        lastAction = MotionEvent.actionToString(ev.getActionMasked()).replace("ACTION_", "")
+                + " " + state;
+        showDebug();
         final Listener l = listener;
         if (l == null) {
             return super.dispatchTouchEvent(ev);
