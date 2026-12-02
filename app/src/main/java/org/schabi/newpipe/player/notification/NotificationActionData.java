@@ -20,6 +20,7 @@ import androidx.annotation.Nullable;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.player.Player;
+import org.schabi.newpipe.player.ui.PopupPlayerUi;
 
 import java.util.Objects;
 
@@ -189,6 +190,28 @@ public final class NotificationActionData {
         }
     }
 
+
+    /**
+     * NewPipe Revamp: the button that switches the floating window between taking touches
+     * and letting them through to the app behind. Only while the floating window is open.
+     *
+     * @param player the player
+     * @return the button, or null when it does not apply
+     */
+    @Nullable
+    public static NotificationActionData revampTouchToggle(@NonNull final Player player) {
+        if (!player.popupPlayerSelected()) {
+            return null;
+        }
+        final boolean throughWindow = player.UIs().get(PopupPlayerUi.class)
+                .map(PopupPlayerUi::isRevampGhost).orElse(false);
+        final Context ctx = player.getContext();
+        return throughWindow
+                ? new NotificationActionData(NotificationConstants.ACTION_REVAMP_TOUCH,
+                        ctx.getString(R.string.revamp_touch_window), R.drawable.ic_visibility_on)
+                : new NotificationActionData(NotificationConstants.ACTION_REVAMP_TOUCH,
+                        ctx.getString(R.string.revamp_touch_behind), R.drawable.ic_revamp_touch);
+    }
 
     @Override
     public boolean equals(@Nullable final Object obj) {

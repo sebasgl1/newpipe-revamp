@@ -228,6 +228,15 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     abstract BasePlayerGestureListener buildGestureListener();
 
+    /**
+     * NewPipe Revamp: the gesture listener (for the floating window's drag takeover).
+     *
+     * @return the listener, or null before setup
+     */
+    protected BasePlayerGestureListener getRevampGestureListener() {
+        return playerGestureListener;
+    }
+
     protected void initListeners() {
         binding.qualityTextView.setOnClickListener(makeOnClickListener(this::onQualityClicked));
         binding.audioTrackTextView.setOnClickListener(

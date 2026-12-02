@@ -28,6 +28,7 @@ import org.schabi.newpipe.player.ui.PlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.StreamTypeUtil;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -207,7 +208,17 @@ public class MediaSessionPlayerUi extends PlayerUi
                 .mapToObj(action -> NotificationActionData
                         .fromNotificationActionEnum(player, action))
                 .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+                .collect(Collectors.toCollection(ArrayList::new));
+        // NewPipe Revamp: with the floating window open, the first custom button switches
+        // between touching the window and touching what is behind it
+        final NotificationActionData touch = NotificationActionData.revampTouchToggle(player);
+        if (touch != null) {
+            if (newNotificationActions.isEmpty()) {
+                newNotificationActions.add(touch);
+            } else {
+                newNotificationActions.set(0, touch);
+            }
+        }
 
         // avoid costly notification actions update, if nothing changed from last time
         if (!newNotificationActions.equals(prevNotificationActions)) {

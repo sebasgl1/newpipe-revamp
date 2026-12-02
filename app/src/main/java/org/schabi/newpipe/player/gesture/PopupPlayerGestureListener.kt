@@ -33,6 +33,12 @@ class PopupPlayerGestureListener(
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
         super.onTouch(v, event)
+        // NewPipe Revamp: a new touch always starts clean. Before, if a gesture was cancelled
+        // (the system took it, a menu opened…) "moving" or "resizing" stayed on, and from then
+        // on the window could not be moved or resized
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            resetGestureState()
+        }
         if (event.pointerCount == 2 && !isMoving && !isResizing) {
             if (DEBUG) {
                 Log.d(TAG, "onTouch() 2 finger pointer detected, enabling resizing.")
@@ -52,7 +58,7 @@ class PopupPlayerGestureListener(
 
             isResizing = true
         }
-        if (event.action == MotionEvent.ACTION_MOVE && !isMoving && isResizing) {
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && !isMoving && isResizing) {
             if (DEBUG) {
                 Log.d(
                     TAG,
@@ -62,17 +68,25 @@ class PopupPlayerGestureListener(
             }
             return handleMultiDrag(event)
         }
-        if (event.action == MotionEvent.ACTION_UP) {
+        val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
+        if (event.actionMasked == MotionEvent.ACTION_UP || cancelled) {
             if (DEBUG) {
                 Log.d(
                     TAG,
-                    "onTouch() ACTION_UP > v = [$v], e1.getRaw =" +
+                    "onTouch() ACTION_UP/CANCEL > v = [$v], e1.getRaw =" +
                         " [${event.rawX}, ${event.rawY}]"
                 )
             }
             if (isMoving) {
                 isMoving = false
-                onScrollEnd(event)
+                if (cancelled) {
+                    // never close the window on a cancelled drag
+                    playerUi.closeOverlayBinding?.let { it.closeButton.animate(false, 200) }
+                    binding.closingOverlay.animate(false, 200)
+                    playerUi.revampSnapToEdge()
+                } else {
+                    onScrollEnd(event)
+                }
             }
             if (isResizing) {
                 isResizing = false
@@ -105,6 +119,16 @@ class PopupPlayerGestureListener(
             // NewPipe Revamp: glide to the nearest side, like picture-in-picture
             playerUi.revampSnapToEdge()
         }
+    }
+
+    private fun resetGestureState() {
+        isMoving = false
+        isResizing = false
+        initPointerDistance = -1.0
+        initFirstPointerX = -1f
+        initFirstPointerY = -1f
+        initSecPointerX = -1f
+        initSecPointerY = -1f
     }
 
     private fun handleMultiDrag(event: MotionEvent): Boolean {

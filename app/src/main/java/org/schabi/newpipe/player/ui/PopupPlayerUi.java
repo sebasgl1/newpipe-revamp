@@ -49,6 +49,7 @@ import org.schabi.newpipe.player.Player;
 import org.schabi.newpipe.player.gesture.BasePlayerGestureListener;
 import org.schabi.newpipe.player.gesture.PopupPlayerGestureListener;
 import org.schabi.newpipe.player.helper.PlayerHelper;
+import org.schabi.newpipe.player.notification.NotificationConstants;
 import org.schabi.newpipe.util.DeviceUtils;
 
 public final class PopupPlayerUi extends VideoPlayerUi {
@@ -98,6 +99,11 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     private static final String REVAMP_OPACITY_KEY = "revamp_popup_opacity";
     private static final int REVAMP_MIN_OPACITY = 20;
     private static final long REVAMP_PANEL_TIMEOUT = 3000;
+    /*
+     * Opacity while touches go through. Android allows at most 80 % (some phones change that
+     * value), so a little less is used to be on the safe side.
+     */
+    private static final float REVAMP_GHOST_MAX_ALPHA = 0.75f;
     /** Touches go through the window to the app behind (and the window ignores them). */
     private boolean revampGhost = false;
     /** The small eye that turns the "touch through" mode off (its own window). */
@@ -151,6 +157,8 @@ public final class PopupPlayerUi extends VideoPlayerUi {
         popupLayoutParams.alpha = revampOpacityPercent() / 100f;
         binding.surfaceView.setHeights(popupLayoutParams.height, popupLayoutParams.height);
         revampSetRoundedCorners(true);
+        // drags that start on a button move the window too
+        binding.getRoot().setRevampDragListener(getRevampGestureListener());
 
         checkPopupPositionBounds();
 
@@ -246,6 +254,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
             // the same views are used by the main player afterwards
             binding.revampOpacityPanel.setVisibility(View.GONE);
             revampSetRoundedCorners(false);
+            binding.getRoot().setRevampDragListener(null);
         }
         super.destroy();
         removePopupFromView();
@@ -261,7 +270,10 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     @Override
     public void onBroadcastReceived(final Intent intent) {
         super.onBroadcastReceived(intent);
-        if (Intent.ACTION_CONFIGURATION_CHANGED.equals(intent.getAction())) {
+        if (NotificationConstants.ACTION_REVAMP_TOUCH.equals(intent.getAction())) {
+            // NewPipe Revamp: button in the notification
+            revampSetGhost(!revampGhost);
+        } else if (Intent.ACTION_CONFIGURATION_CHANGED.equals(intent.getAction())) {
             updateScreenSize();
             changePopupSize(popupLayoutParams.width);
             checkPopupPositionBounds();
@@ -620,7 +632,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     /* The window's transparency; "touch through" needs it at 80 % or less (Android 12+). */
     private float revampEffectiveAlpha(final int percent) {
         final float alpha = percent / 100f;
-        return revampGhost ? Math.min(alpha, MAXIMUM_OPACITY_ALLOWED_FOR_S_AND_HIGHER) : alpha;
+        return revampGhost ? Math.min(alpha, REVAMP_GHOST_MAX_ALPHA) : alpha;
     }
 
     private void revampApplyAlpha(final int percent) {
@@ -706,6 +718,18 @@ public final class PopupPlayerUi extends VideoPlayerUi {
         } else {
             revampRemoveGhostHandle();
         }
+        // the notification's button shows the new mode
+        context.sendBroadcast(new Intent(NotificationConstants.ACTION_RECREATE_NOTIFICATION)
+                .setPackage(context.getPackageName()));
+    }
+
+    /**
+     * NewPipe Revamp: whether touches go through the window to the app behind.
+     *
+     * @return true while the window lets touches through
+     */
+    public boolean isRevampGhost() {
+        return revampGhost;
     }
 
     private void revampAddGhostHandle() {

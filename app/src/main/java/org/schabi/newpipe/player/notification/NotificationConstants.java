@@ -49,6 +49,9 @@ public final class NotificationConstants {
             BASE_ACTION + ".player.MainPlayer.ACTION_SHUFFLE";
     public static final String ACTION_RECREATE_NOTIFICATION =
             BASE_ACTION + ".player.MainPlayer.ACTION_RECREATE_NOTIFICATION";
+    /** NewPipe Revamp: floating window, switch between touching it and touching behind it. */
+    public static final String ACTION_REVAMP_TOUCH =
+            BASE_ACTION + ".player.MainPlayer.ACTION_REVAMP_TOUCH";
 
 
     public static final int NOTHING = 0;
