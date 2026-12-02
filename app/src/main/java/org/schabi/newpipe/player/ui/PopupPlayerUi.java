@@ -16,6 +16,7 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Outline;
 import android.graphics.PixelFormat;
+import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -101,11 +102,8 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     private static final String REVAMP_OPACITY_KEY = "revamp_popup_opacity";
     private static final int REVAMP_MIN_OPACITY = 20;
     private static final long REVAMP_PANEL_TIMEOUT = 3000;
-    /*
-     * Opacity while touches go through. Android allows at most 80 % (some phones change that
-     * value), so a little less is used to be on the safe side.
-     */
-    private static final float REVAMP_GHOST_MAX_ALPHA = 0.75f;
+    /* Kept below the most opacity Android lets touches go through (80 % unless changed). */
+    private static final float REVAMP_PASS_THROUGH_MARGIN = 0.05f;
     /** Touches go through the window to the app behind (and the window ignores them). */
     private boolean revampGhost = false;
     /** The small eye that turns the "touch through" mode off (its own window). */
@@ -123,6 +121,8 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     private static final float REVAMP_TOSS_VELOCITY = 1800f;
     private int revampDragStartX;
     private int revampDragStartY;
+    /* width while resizing, unrounded so slow pinches still grow */
+    private float revampResizeWidth;
 
     /* Moving (one finger) and resizing (two fingers), for any touch on the window. */
     private final RevampPlayerRootLayout.DragCallback revampDragCallback =
@@ -139,6 +139,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
             checkPopupPositionBounds();
             revampDragStartX = popupLayoutParams.x;
             revampDragStartY = popupLayoutParams.y;
+            revampShowCloseOverlay(true);
             if (closeOverlayBinding != null) {
                 animate(closeOverlayBinding.closeButton, true, 200);
             }
@@ -175,8 +176,10 @@ public final class PopupPlayerUi extends VideoPlayerUi {
                 return;
             }
             if (closeOverlayBinding != null) {
-                animate(closeOverlayBinding.closeButton, false, 200);
+                closeOverlayBinding.closeButton.animate().setListener(null).cancel();
+                closeOverlayBinding.closeButton.setVisibility(View.GONE);
             }
+            revampShowCloseOverlay(false);
             animate(binding.closingOverlay, false, 200);
             savePopupPositionAndSizeToPrefs();
             if (Math.abs(velocityX) > REVAMP_TOSS_VELOCITY) {
@@ -197,6 +200,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
             binding.loadingPanel.setVisibility(View.GONE);
             hideControls(0, 0);
             updateScreenSize();
+            revampResizeWidth = popupLayoutParams.width;
         }
 
         @Override
@@ -204,11 +208,16 @@ public final class PopupPlayerUi extends VideoPlayerUi {
             if (anyPopupViewIsNull() || isPopupClosing) {
                 return;
             }
+            final float minimumWidth =
+                    context.getResources().getDimension(R.dimen.popup_minimum_width);
+            revampResizeWidth = MathUtils.clamp(revampResizeWidth * factor, minimumWidth,
+                    (float) screenWidth);
             final int width = popupLayoutParams.width;
-            final int newWidth = (int) Math.min(screenWidth, width * factor);
+            final int height = popupLayoutParams.height;
+            changePopupSize((int) revampResizeWidth);
             // the center stays where it is
-            popupLayoutParams.x += (width - newWidth) / 2;
-            changePopupSize(newWidth);
+            popupLayoutParams.x += (width - popupLayoutParams.width) / 2;
+            popupLayoutParams.y += (height - popupLayoutParams.height) / 2;
             checkPopupPositionBounds();
             windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
         }
@@ -293,6 +302,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
 
         final WindowManager.LayoutParams closeOverlayLayoutParams = buildCloseOverlayLayoutParams();
         closeOverlayBinding.closeButton.setVisibility(View.GONE);
+        closeOverlayLayoutParams.alpha = 0f; // shown only while dragging the window
         windowManager.addView(closeOverlayBinding.getRoot(), closeOverlayLayoutParams);
     }
 
@@ -738,7 +748,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     /* The window's transparency; "touch through" needs it at 80 % or less (Android 12+). */
     private float revampEffectiveAlpha(final int percent) {
         final float alpha = percent / 100f;
-        return revampGhost ? Math.min(alpha, REVAMP_GHOST_MAX_ALPHA) : alpha;
+        return revampGhost ? Math.min(alpha, revampPassThroughAlpha()) : alpha;
     }
 
     private void revampApplyAlpha(final int percent) {
@@ -807,16 +817,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
         changePopupWindowFlags(popupLayoutParams.flags
                 & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         revampApplyAlpha(revampOpacityPercent());
-        // Android adds up the transparency of all our overlay windows when deciding whether
-        // a touch may go through, so the (invisible) close overlay must not count meanwhile
-        if (closeOverlayBinding != null
-                && closeOverlayBinding.getRoot().getParent() != null) {
-            final WindowManager.LayoutParams lp = (WindowManager.LayoutParams)
-                    closeOverlayBinding.getRoot().getLayoutParams();
-            lp.alpha = on ? 0f : (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    ? MAXIMUM_OPACITY_ALLOWED_FOR_S_AND_HIGHER : 1f);
-            windowManager.updateViewLayout(closeOverlayBinding.getRoot(), lp);
-        }
+        revampShowCloseOverlay(false);
         if (on) {
             revampAddGhostHandle();
             Toast.makeText(context, R.string.revamp_floating_ghost_on, Toast.LENGTH_LONG)
@@ -836,6 +837,42 @@ public final class PopupPlayerUi extends VideoPlayerUi {
      */
     public boolean isRevampGhost() {
         return revampGhost;
+    }
+
+    /*
+     * The most opacity a window may have for touches to go through it to another app, a
+     * little lower to be safe. Android 12+ reads it from the system (phones may change it).
+     */
+    private float revampPassThroughAlpha() {
+        float max = MAXIMUM_OPACITY_ALLOWED_FOR_S_AND_HIGHER;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            final InputManager input = ContextCompat.getSystemService(context,
+                    InputManager.class);
+            if (input != null) {
+                max = input.getMaximumObscuringOpacityForTouch();
+            }
+        }
+        return MathUtils.clamp(max - REVAMP_PASS_THROUGH_MARGIN, 0f, 1f);
+    }
+
+    /*
+     * The full-screen layer with the close button is only shown while the window is dragged.
+     * The rest of the time it is fully transparent, so it never stops touches from reaching
+     * the apps behind it.
+     */
+    private void revampShowCloseOverlay(final boolean show) {
+        if (closeOverlayBinding == null
+                || closeOverlayBinding.getRoot().getParent() == null) {
+            return;
+        }
+        final WindowManager.LayoutParams lp = (WindowManager.LayoutParams)
+                closeOverlayBinding.getRoot().getLayoutParams();
+        final float alpha = show ? (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? revampPassThroughAlpha() : 1f) : 0f;
+        if (lp.alpha != alpha) {
+            lp.alpha = alpha;
+            windowManager.updateViewLayout(closeOverlayBinding.getRoot(), lp);
+        }
     }
 
     private void revampAddGhostHandle() {

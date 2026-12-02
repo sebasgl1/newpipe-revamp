@@ -4,7 +4,10 @@ import android.content.Context;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
+import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.AbsSeekBar;
 import android.widget.RelativeLayout;
 
 import androidx.annotation.NonNull;
@@ -70,6 +73,8 @@ public class RevampPlayerRootLayout extends RelativeLayout {
     private boolean childClaimed;
     private float downRawX;
     private float downRawY;
+    private float lastDx;
+    private float lastDy;
     private double lastDistance;
     @Nullable
     private VelocityTracker velocityTracker;
@@ -97,7 +102,9 @@ public class RevampPlayerRootLayout extends RelativeLayout {
 
     @Override
     public void requestDisallowInterceptTouchEvent(final boolean disallow) {
-        childClaimed = disallow;
+        if (disallow) {
+            childClaimed = true; // until the next touch starts
+        }
         super.requestDisallowInterceptTouchEvent(disallow);
     }
 
@@ -110,7 +117,8 @@ public class RevampPlayerRootLayout extends RelativeLayout {
         if (action == MotionEvent.ACTION_DOWN) {
             // every touch starts clean, whatever happened to the previous one
             state = IDLE;
-            childClaimed = false;
+            // a seek bar keeps its drags, whether or not it asks for them
+            childClaimed = isOnSeekBar(this, ev.getX(), ev.getY());
             downRawX = ev.getRawX();
             downRawY = ev.getRawY();
             releaseTracker();
@@ -149,7 +157,7 @@ public class RevampPlayerRootLayout extends RelativeLayout {
                 cancelChildren(ev);
                 state = DRAG;
                 callback.onRevampDragStart();
-                callback.onRevampDragMove(ev, ev.getRawX() - downRawX, ev.getRawY() - downRawY);
+                moveBy(ev, ev.getRawX() - downRawX, ev.getRawY() - downRawY);
                 return true;
             }
         }
@@ -165,7 +173,15 @@ public class RevampPlayerRootLayout extends RelativeLayout {
             return;
         }
         if (action == MotionEvent.ACTION_MOVE) {
-            callback.onRevampDragMove(ev, ev.getRawX() - downRawX, ev.getRawY() - downRawY);
+            moveBy(ev, ev.getRawX() - downRawX, ev.getRawY() - downRawY);
+        } else if (action == MotionEvent.ACTION_POINTER_UP && ev.getActionIndex() == 0
+                && ev.getPointerCount() > 1) {
+            // the finger that was moving the window was lifted, another one stays: carry on
+            // with that one from where the window is, without a jump
+            final float offsetX = ev.getRawX() - ev.getX();
+            final float offsetY = ev.getRawY() - ev.getY();
+            downRawX = ev.getX(1) + offsetX - lastDx;
+            downRawY = ev.getY(1) + offsetY - lastDy;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             float velocityX = 0;
             if (velocityTracker != null) {
@@ -197,6 +213,39 @@ public class RevampPlayerRootLayout extends RelativeLayout {
             }
             callback.onRevampResizeEnd();
         }
+    }
+
+    private void moveBy(final MotionEvent ev, final float dx, final float dy) {
+        lastDx = dx;
+        lastDy = dy;
+        if (callback != null) {
+            callback.onRevampDragMove(ev, dx, dy);
+        }
+    }
+
+    /* Whether the point (in the group's coordinates) is on a visible, enabled seek bar. */
+    private static boolean isOnSeekBar(final ViewGroup group, final float x, final float y) {
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            final View child = group.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0f) {
+                continue;
+            }
+            final float localX = x + group.getScrollX() - child.getLeft()
+                    - child.getTranslationX();
+            final float localY = y + group.getScrollY() - child.getTop()
+                    - child.getTranslationY();
+            if (localX < 0 || localY < 0
+                    || localX >= child.getWidth() || localY >= child.getHeight()) {
+                continue;
+            }
+            if (child instanceof AbsSeekBar) {
+                return child.isEnabled();
+            }
+            if (child instanceof ViewGroup && isOnSeekBar((ViewGroup) child, localX, localY)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /* Buttons and the player's tap gestures stop following this touch. */
