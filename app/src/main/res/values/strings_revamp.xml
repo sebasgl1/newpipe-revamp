@@ -11,6 +11,7 @@
     <string name="revamp_ambient_key" translatable="false">revamp_ambient</string>
     <string name="revamp_settings_key" translatable="false">revamp_settings</string>
     <string name="revamp_pip_key" translatable="false">revamp_pip</string>
+    <string name="revamp_pip_mode_key" translatable="false">revamp_pip_mode</string>
     <string name="revamp_hide_paid_title">Hide paid videos</string>
     <string name="revamp_hide_paid_summary">Do not show members-only or paid videos, which cannot be played here</string>
 
@@ -104,4 +105,11 @@
     <string name="revamp_play_background">Play in background</string>
     <string name="revamp_pip_rewind">Rewind</string>
     <string name="revamp_pip_forward">Fast-forward</string>
+    <string name="revamp_floating_opacity">Transparency</string>
+    <string name="revamp_floating_ghost">Touch through the window</string>
+    <string name="revamp_floating_ghost_on">The window lets touches through. Tap the eye to use it again</string>
+    <string name="revamp_floating_ghost_off">Use the window again</string>
+    <string name="revamp_pip_mode_title">Window when leaving the app</string>
+    <string name="revamp_pip_mode_floating">Floating window (transparency)</string>
+    <string name="revamp_pip_mode_system">Android picture-in-picture</string>
 </resources>

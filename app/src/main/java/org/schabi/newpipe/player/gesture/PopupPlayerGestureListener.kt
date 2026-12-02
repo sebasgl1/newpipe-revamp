@@ -102,6 +102,8 @@ class PopupPlayerGestureListener(
         } else if (!playerUi.isPopupClosing) {
             playerUi.closeOverlayBinding.closeButton.animate(false, 200)
             binding.closingOverlay.animate(false, 200)
+            // NewPipe Revamp: glide to the nearest side, like picture-in-picture
+            playerUi.revampSnapToEdge()
         }
     }
 
@@ -177,7 +179,8 @@ class PopupPlayerGestureListener(
             val absVelocityY = abs(velocityY)
             if (absVelocityX.coerceAtLeast(absVelocityY) > TOSS_FLING_VELOCITY) {
                 if (absVelocityX > TOSS_FLING_VELOCITY) {
-                    playerUi.popupLayoutParams.x = velocityX.toInt()
+                    // NewPipe Revamp: thrown sideways, it glides to that side
+                    playerUi.revampSnapToSide(velocityX > 0)
                 }
                 if (absVelocityY > TOSS_FLING_VELOCITY) {
                     playerUi.popupLayoutParams.y = velocityY.toInt()

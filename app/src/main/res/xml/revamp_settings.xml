@@ -40,6 +40,17 @@
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />
 
+        <ListPreference
+            android:defaultValue="floating"
+            android:dependency="@string/revamp_pip_key"
+            android:entries="@array/revamp_pip_mode_names"
+            android:entryValues="@array/revamp_pip_mode_values"
+            android:key="@string/revamp_pip_mode_key"
+            android:title="@string/revamp_pip_mode_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat
             android:defaultValue="true"
             android:key="@string/revamp_ambient_key"

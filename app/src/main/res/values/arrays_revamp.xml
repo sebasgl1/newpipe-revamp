@@ -29,6 +29,14 @@
         <item>@string/revamp_sb_name_music</item>
         <item>@string/revamp_sb_name_filler</item>
     </string-array>
+    <string-array name="revamp_pip_mode_values" translatable="false">
+        <item>floating</item>
+        <item>system</item>
+    </string-array>
+    <string-array name="revamp_pip_mode_names">
+        <item>@string/revamp_pip_mode_floating</item>
+        <item>@string/revamp_pip_mode_system</item>
+    </string-array>
     <string-array name="revamp_sponsorblock_mode_values" translatable="false">
         <item>auto</item>
         <item>button</item>

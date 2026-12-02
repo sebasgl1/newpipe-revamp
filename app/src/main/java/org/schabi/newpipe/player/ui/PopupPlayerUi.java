@@ -6,14 +6,18 @@ import static org.schabi.newpipe.player.helper.PlayerHelper.getMinimumVideoHeigh
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
+import android.graphics.Outline;
 import android.graphics.PixelFormat;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
@@ -21,10 +25,15 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.AnticipateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -82,6 +91,25 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     private WindowManager.LayoutParams popupLayoutParams; // null if player is not popup
     private final WindowManager windowManager;
 
+    /*//////////////////////////////////////////////////////////////////////////
+    // NewPipe Revamp: transparency, "touch through" mode, rounded corners, edge snapping
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private static final String REVAMP_OPACITY_KEY = "revamp_popup_opacity";
+    private static final int REVAMP_MIN_OPACITY = 20;
+    private static final long REVAMP_PANEL_TIMEOUT = 3000;
+    /** Touches go through the window to the app behind (and the window ignores them). */
+    private boolean revampGhost = false;
+    /** The small eye that turns the "touch through" mode off (its own window). */
+    private ImageView revampGhostHandle;
+    private ValueAnimator revampSnapAnimator;
+    private final Handler revampHandler = new Handler(Looper.getMainLooper());
+    private final Runnable revampHidePanel = () -> {
+        if (binding != null) {
+            binding.revampOpacityPanel.setVisibility(View.GONE);
+        }
+    };
+
 
     /*//////////////////////////////////////////////////////////////////////////
     // Constructor, setup, destroy
@@ -120,7 +148,9 @@ public final class PopupPlayerUi extends VideoPlayerUi {
         updateScreenSize();
 
         popupLayoutParams = retrievePopupLayoutParamsFromPrefs();
+        popupLayoutParams.alpha = revampOpacityPercent() / 100f;
         binding.surfaceView.setHeights(popupLayoutParams.height, popupLayoutParams.height);
+        revampSetRoundedCorners(true);
 
         checkPopupPositionBounds();
 
@@ -206,6 +236,17 @@ public final class PopupPlayerUi extends VideoPlayerUi {
 
     @Override
     public void destroy() {
+        revampHandler.removeCallbacksAndMessages(null);
+        if (revampSnapAnimator != null) {
+            revampSnapAnimator.cancel();
+        }
+        revampGhost = false;
+        revampRemoveGhostHandle();
+        if (binding != null) {
+            // the same views are used by the main player afterwards
+            binding.revampOpacityPanel.setVisibility(View.GONE);
+            revampSetRoundedCorners(false);
+        }
         super.destroy();
         removePopupFromView();
     }
@@ -224,6 +265,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
             updateScreenSize();
             changePopupSize(popupLayoutParams.width);
             checkPopupPositionBounds();
+            revampPlaceGhostHandle();
         } else if (player.isPlaying() || player.isLoading()) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 // Use only audio source when screen turns off while popup player is playing
@@ -349,6 +391,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     }
 
     public void removePopupFromView() {
+        revampRemoveGhostHandle();
         // wrap in try-catch since it could sometimes generate errors randomly
         try {
             if (popupHasParent()) {
@@ -410,7 +453,8 @@ public final class PopupPlayerUi extends VideoPlayerUi {
         }
 
         if (!anyPopupViewIsNull()) {
-            popupLayoutParams.flags = flags;
+            popupLayoutParams.flags = revampGhost
+                    ? flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : flags;
             windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
         }
     }
@@ -562,6 +606,233 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     }
     //endregion
 
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // NewPipe Revamp: transparency, "touch through", rounded corners, edge snapping
+    //////////////////////////////////////////////////////////////////////////*/
+    //region NewPipe Revamp
+
+    private int revampOpacityPercent() {
+        return MathUtils.clamp(getPlayer().getPrefs().getInt(REVAMP_OPACITY_KEY, 100),
+                REVAMP_MIN_OPACITY, 100);
+    }
+
+    /* The window's transparency; "touch through" needs it at 80 % or less (Android 12+). */
+    private float revampEffectiveAlpha(final int percent) {
+        final float alpha = percent / 100f;
+        return revampGhost ? Math.min(alpha, MAXIMUM_OPACITY_ALLOWED_FOR_S_AND_HIGHER) : alpha;
+    }
+
+    private void revampApplyAlpha(final int percent) {
+        if (!anyPopupViewIsNull()) {
+            popupLayoutParams.alpha = revampEffectiveAlpha(percent);
+            windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
+        }
+    }
+
+    @Override
+    protected boolean revampHasOpacity() {
+        return true;
+    }
+
+    @Override
+    protected int revampOpacityLabel() {
+        return revampOpacityPercent();
+    }
+
+    /* Shows the transparency slider (and the "touch through" button) for a few seconds. */
+    @Override
+    protected void revampShowOpacityPanel() {
+        hideControls(0, 0);
+        final SeekBar seek = binding.revampOpacitySeek;
+        seek.setOnSeekBarChangeListener(null);
+        seek.setProgress(revampOpacityPercent() - REVAMP_MIN_OPACITY);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(final SeekBar bar, final int value,
+                                          final boolean fromUser) {
+                if (fromUser) {
+                    revampApplyAlpha(value + REVAMP_MIN_OPACITY);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(final SeekBar bar) {
+                revampHandler.removeCallbacks(revampHidePanel);
+            }
+
+            @Override
+            public void onStopTrackingTouch(final SeekBar bar) {
+                getPlayer().getPrefs().edit().putInt(REVAMP_OPACITY_KEY,
+                        bar.getProgress() + REVAMP_MIN_OPACITY).apply();
+                revampHandler.postDelayed(revampHidePanel, REVAMP_PANEL_TIMEOUT);
+            }
+        });
+        binding.revampGhostButton.setOnClickListener(v -> revampSetGhost(true));
+        binding.revampOpacityPanel.setVisibility(View.VISIBLE);
+        revampHandler.removeCallbacks(revampHidePanel);
+        revampHandler.postDelayed(revampHidePanel, REVAMP_PANEL_TIMEOUT);
+    }
+
+    /*
+     * "Touch through": the window stops taking touches, so the app behind can be used while
+     * the video plays on top. A small eye next to the window turns it off.
+     */
+    private void revampSetGhost(final boolean on) {
+        if (anyPopupViewIsNull() || revampGhost == on) {
+            return;
+        }
+        revampGhost = on;
+        revampHandler.removeCallbacks(revampHidePanel);
+        binding.revampOpacityPanel.setVisibility(View.GONE);
+        hideControls(0, 0);
+        changePopupWindowFlags(popupLayoutParams.flags
+                & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        revampApplyAlpha(revampOpacityPercent());
+        // Android adds up the transparency of all our overlay windows when deciding whether
+        // a touch may go through, so the (invisible) close overlay must not count meanwhile
+        if (closeOverlayBinding != null
+                && closeOverlayBinding.getRoot().getParent() != null) {
+            final WindowManager.LayoutParams lp = (WindowManager.LayoutParams)
+                    closeOverlayBinding.getRoot().getLayoutParams();
+            lp.alpha = on ? 0f : (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    ? MAXIMUM_OPACITY_ALLOWED_FOR_S_AND_HIGHER : 1f);
+            windowManager.updateViewLayout(closeOverlayBinding.getRoot(), lp);
+        }
+        if (on) {
+            revampAddGhostHandle();
+            Toast.makeText(context, R.string.revamp_floating_ghost_on, Toast.LENGTH_LONG)
+                    .show();
+        } else {
+            revampRemoveGhostHandle();
+        }
+    }
+
+    private void revampAddGhostHandle() {
+        if (revampGhostHandle != null) {
+            return;
+        }
+        final int size = DeviceUtils.dpToPx(36, context);
+        final int pad = DeviceUtils.dpToPx(8, context);
+        revampGhostHandle = new ImageView(context);
+        revampGhostHandle.setImageResource(R.drawable.ic_visibility_on);
+        revampGhostHandle.setBackgroundResource(R.drawable.revamp_floating_handle_bg);
+        revampGhostHandle.setPadding(pad, pad, pad, pad);
+        revampGhostHandle.setContentDescription(
+                context.getString(R.string.revamp_floating_ghost_off));
+        revampGhostHandle.setOnClickListener(v -> revampSetGhost(false));
+        final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size, size,
+                popupLayoutParamType(), IDLE_WINDOW_FLAGS, PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.LEFT | Gravity.TOP;
+        try {
+            windowManager.addView(revampGhostHandle, lp);
+        } catch (final RuntimeException e) {
+            Log.w(TAG, "Could not show the touch-through handle", e);
+            revampGhostHandle = null;
+            return;
+        }
+        revampPlaceGhostHandle();
+    }
+
+    /* The eye sits on the top corner of the window, on the side facing the screen. */
+    private void revampPlaceGhostHandle() {
+        if (revampGhostHandle == null || popupLayoutParams == null
+                || revampGhostHandle.getParent() == null) {
+            return;
+        }
+        final WindowManager.LayoutParams lp =
+                (WindowManager.LayoutParams) revampGhostHandle.getLayoutParams();
+        final int size = lp.width;
+        final boolean onLeft = popupLayoutParams.x + popupLayoutParams.width / 2
+                < screenWidth / 2;
+        final int x = onLeft ? popupLayoutParams.x + popupLayoutParams.width - size / 2
+                : popupLayoutParams.x - size / 2;
+        lp.x = MathUtils.clamp(x, 0, Math.max(0, screenWidth - size));
+        lp.y = MathUtils.clamp(popupLayoutParams.y - size / 2, 0,
+                Math.max(0, screenHeight - size));
+        windowManager.updateViewLayout(revampGhostHandle, lp);
+    }
+
+    private void revampRemoveGhostHandle() {
+        if (revampGhostHandle != null) {
+            try {
+                if (revampGhostHandle.getParent() != null) {
+                    windowManager.removeView(revampGhostHandle);
+                }
+            } catch (final IllegalArgumentException e) {
+                Log.w(TAG, "Failed to remove the touch-through handle", e);
+            }
+            revampGhostHandle = null;
+        }
+    }
+
+    /* Rounded corners like the system picture-in-picture window. */
+    private void revampSetRoundedCorners(final boolean on) {
+        final View root = binding.getRoot();
+        if (on) {
+            final float radius = DeviceUtils.dpToPx(12, context);
+            root.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(final View view, final Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+            root.setClipToOutline(true);
+        } else {
+            root.setClipToOutline(false);
+            root.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        }
+    }
+
+    /**
+     * NewPipe Revamp: after a drag, the window glides to the nearest side of the screen, like
+     * the system picture-in-picture window.
+     */
+    public void revampSnapToEdge() {
+        if (popupLayoutParams != null) {
+            revampSnapToSide(popupLayoutParams.x + popupLayoutParams.width / 2
+                    >= screenWidth / 2);
+        }
+    }
+
+    /**
+     * NewPipe Revamp: the window glides to one side of the screen.
+     *
+     * @param right true for the right side, false for the left one
+     */
+    public void revampSnapToSide(final boolean right) {
+        if (anyPopupViewIsNull() || isPopupClosing) {
+            return;
+        }
+        if (revampSnapAnimator != null) {
+            revampSnapAnimator.cancel();
+        }
+        final int margin = DeviceUtils.dpToPx(8, context);
+        final int maxX = Math.max(0, screenWidth - popupLayoutParams.width);
+        if (maxX <= 2 * margin) {
+            return; // as wide as the screen: nothing to snap
+        }
+        final int target = right ? maxX - margin : margin;
+        revampSnapAnimator = ValueAnimator.ofInt(popupLayoutParams.x, target);
+        revampSnapAnimator.setDuration(220);
+        revampSnapAnimator.setInterpolator(new DecelerateInterpolator());
+        revampSnapAnimator.addUpdateListener(animation -> {
+            if (!anyPopupViewIsNull()) {
+                popupLayoutParams.x = (int) animation.getAnimatedValue();
+                windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
+            }
+        });
+        revampSnapAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(final Animator animation) {
+                if (!isPopupClosing) {
+                    savePopupPositionAndSizeToPrefs();
+                }
+            }
+        });
+        revampSnapAnimator.start();
+    }
+    //endregion
 
     /*//////////////////////////////////////////////////////////////////////////
     // Getters

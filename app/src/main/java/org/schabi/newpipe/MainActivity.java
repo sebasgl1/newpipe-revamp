@@ -624,15 +624,27 @@ public class MainActivity extends AppCompatActivity {
             revampOpeningActivity = false;
             return;
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-                || !getPackageManager().hasSystemFeature(
-                        PackageManager.FEATURE_PICTURE_IN_PICTURE)
-                || !PreferenceManager.getDefaultSharedPreferences(this)
-                        .getBoolean(getString(R.string.revamp_pip_key), true)) {
+        if (!PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean(getString(R.string.revamp_pip_key), true)) {
             return;
         }
         final Fragment player = getSupportFragmentManager()
                 .findFragmentById(R.id.fragment_player_holder);
+        // our own floating window (it can be see-through), if allowed to draw over other apps;
+        // otherwise Android's picture-in-picture
+        final boolean floating = "floating".equals(PreferenceManager
+                .getDefaultSharedPreferences(this)
+                .getString(getString(R.string.revamp_pip_mode_key), "floating"));
+        if (floating && android.provider.Settings.canDrawOverlays(this)
+                && player instanceof VideoDetailFragment
+                && ((VideoDetailFragment) player).revampSwitchToFloating()) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                || !getPackageManager().hasSystemFeature(
+                        PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            return;
+        }
         if (!(player instanceof VideoDetailFragment)
                 || !((VideoDetailFragment) player).revampPrepareForPip()) {
             return;

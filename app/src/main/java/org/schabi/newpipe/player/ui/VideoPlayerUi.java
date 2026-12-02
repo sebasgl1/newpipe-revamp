@@ -1661,7 +1661,11 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         m.add(0, 4, 3, context.getString(R.string.revamp_repeat));
         m.add(0, 6, 4, context.getString(R.string.revamp_sleep_timer) + "  ·  "
                 + RevampSleepTimer.status(context));
-        m.add(0, 5, 5, context.getString(R.string.revamp_more_options));
+        if (revampHasOpacity()) {
+            m.add(0, 7, 5, context.getString(R.string.revamp_floating_opacity) + "  ·  "
+                    + revampOpacityLabel() + " %");
+        }
+        m.add(0, 5, 6, context.getString(R.string.revamp_more_options));
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1:
@@ -1679,6 +1683,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 case 6:
                     onRevampSleepTimerClicked();
                     break;
+                case 7:
+                    revampShowOpacityPanel();
+                    break;
                 default:
                     binding.moreOptionsButton.performClick();
                     break;
@@ -1686,6 +1693,29 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             return true;
         });
         menu.show();
+    }
+
+    /**
+     * NewPipe Revamp: whether this player window can be made see-through (floating window).
+     *
+     * @return true for the floating window
+     */
+    protected boolean revampHasOpacity() {
+        return false;
+    }
+
+    /**
+     * NewPipe Revamp: the window's opacity, for the menu.
+     *
+     * @return 20 to 100
+     */
+    protected int revampOpacityLabel() {
+        return 100;
+    }
+
+    /** NewPipe Revamp: shows the transparency slider (floating window only). */
+    protected void revampShowOpacityPanel() {
+        // only the floating window has one
     }
 
     /* NewPipe Revamp: choose when the sleep timer pauses the video. */

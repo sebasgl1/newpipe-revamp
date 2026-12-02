@@ -2014,6 +2014,20 @@ public final class VideoDetailFragment
         binding.detailUploaderThumbnailView.setVisibility(View.VISIBLE);
     }
 
+    /**
+     * NewPipe Revamp: moves the video that is playing to the floating window (leaving the app).
+     *
+     * @return whether a video was playing in the main player and was moved
+     */
+    public boolean revampSwitchToFloating() {
+        if (!isPlayerAvailable() || !player.videoPlayerSelected() || !player.isPlaying()
+                || player.getPlayQueue() == null) {
+            return false;
+        }
+        NavigationHelper.playOnPopupPlayer(activity, player.getPlayQueue(), true);
+        return true;
+    }
+
     /** NewPipe Revamp: pauses the video (the picture-in-picture window was closed). */
     public void revampPause() {
         if (isPlayerAvailable() && player.isPlaying()) {
