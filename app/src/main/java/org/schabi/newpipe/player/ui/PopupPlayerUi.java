@@ -155,7 +155,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
                     Math.max(0, screenWidth - popupLayoutParams.width));
             popupLayoutParams.y = MathUtils.clamp(revampDragStartY + (int) dy, 0,
                     Math.max(0, screenHeight - popupLayoutParams.height));
-            windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
+            getWindowManager().updateViewLayout(binding.getRoot(), popupLayoutParams);
             if (closeOverlayBinding != null) {
                 final boolean inside = isInsideClosingRadius(ev);
                 if ((binding.closingOverlay.getVisibility() == View.VISIBLE) != inside) {
@@ -219,7 +219,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
             popupLayoutParams.x += (width - popupLayoutParams.width) / 2;
             popupLayoutParams.y += (height - popupLayoutParams.height) / 2;
             checkPopupPositionBounds();
-            windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
+            getWindowManager().updateViewLayout(binding.getRoot(), popupLayoutParams);
         }
 
         @Override
