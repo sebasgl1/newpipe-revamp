@@ -101,4 +101,5 @@
     <string name="revamp_pip_mode_system">Imagen en imagen de Android</string>
     <string name="revamp_touch_behind">Tocar detrás</string>
     <string name="revamp_touch_window">Tocar ventana</string>
+    <string name="revamp_floating_open_app">Abrir en la app</string>
 </resources>

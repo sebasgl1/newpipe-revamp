@@ -114,4 +114,5 @@
     <string name="revamp_pip_mode_system">Android picture-in-picture</string>
     <string name="revamp_touch_behind">Touch behind</string>
     <string name="revamp_touch_window">Touch window</string>
+    <string name="revamp_floating_open_app">Open in the app</string>
 </resources>

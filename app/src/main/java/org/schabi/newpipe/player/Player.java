@@ -121,6 +121,7 @@ import org.schabi.newpipe.player.ui.MainPlayerUi;
 import org.schabi.newpipe.player.ui.PlayerUi;
 import org.schabi.newpipe.player.ui.PlayerUiList;
 import org.schabi.newpipe.player.ui.PopupPlayerUi;
+import org.schabi.newpipe.player.ui.RevampFloatingUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
@@ -578,7 +579,8 @@ public final class Player implements PlaybackListener, Listener {
     private void initUIsForCurrentPlayerType() {
         if ((UIs.get(MainPlayerUi.class).isPresent() && playerType == PlayerType.MAIN)
                 || (UIs.get(BackgroundPlayerUi.class).isPresent() && playerType == PlayerType.AUDIO)
-                || (UIs.get(PopupPlayerUi.class).isPresent() && playerType == PlayerType.POPUP)) {
+                || (UIs.get(RevampFloatingUi.class).isPresent()
+                        && playerType == PlayerType.POPUP)) {
             // correct UI already in place
             return;
         }
@@ -586,7 +588,9 @@ public final class Player implements PlaybackListener, Listener {
         // try to reuse binding if possible
         final PlayerBinding binding = UIs.get(VideoPlayerUi.class).map(VideoPlayerUi::getBinding)
                 .orElseGet(() -> {
-                    if (playerType == PlayerType.AUDIO) {
+                    // NewPipe Revamp: only the main player uses these views (the floating
+                    // window has its own)
+                    if (playerType != PlayerType.MAIN) {
                         return null;
                     } else {
                         return PlayerBinding.inflate(LayoutInflater.from(context));
@@ -596,16 +600,19 @@ public final class Player implements PlaybackListener, Listener {
         switch (playerType) {
             case MAIN:
                 UIs.destroyAll(PopupPlayerUi.class);
+                UIs.destroyAll(RevampFloatingUi.class);
                 UIs.destroyAll(BackgroundPlayerUi.class);
                 UIs.addAndPrepare(new MainPlayerUi(this, binding));
                 break;
             case POPUP:
                 UIs.destroyAll(MainPlayerUi.class);
                 UIs.destroyAll(BackgroundPlayerUi.class);
-                UIs.addAndPrepare(new PopupPlayerUi(this, binding));
+                // NewPipe Revamp: our own floating window
+                UIs.addAndPrepare(new RevampFloatingUi(this));
                 break;
             case AUDIO:
                 UIs.destroyAll(VideoPlayerUi.class); // destroys both MainPlayerUi and PopupPlayerUi
+                UIs.destroyAll(RevampFloatingUi.class);
                 UIs.addAndPrepare(new BackgroundPlayerUi(this));
                 break;
         }

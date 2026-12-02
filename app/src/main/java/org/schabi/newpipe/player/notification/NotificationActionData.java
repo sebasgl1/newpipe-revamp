@@ -20,7 +20,7 @@ import androidx.annotation.Nullable;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.player.Player;
-import org.schabi.newpipe.player.ui.PopupPlayerUi;
+import org.schabi.newpipe.player.ui.RevampFloatingUi;
 
 import java.util.Objects;
 
@@ -203,8 +203,8 @@ public final class NotificationActionData {
         if (!player.popupPlayerSelected()) {
             return null;
         }
-        final boolean throughWindow = player.UIs().get(PopupPlayerUi.class)
-                .map(PopupPlayerUi::isRevampGhost).orElse(false);
+        final boolean throughWindow = player.UIs().get(RevampFloatingUi.class)
+                .map(RevampFloatingUi::isTouchThrough).orElse(false);
         final Context ctx = player.getContext();
         return throughWindow
                 ? new NotificationActionData(NotificationConstants.ACTION_REVAMP_TOUCH,
