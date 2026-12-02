@@ -3,220 +3,22 @@ package org.schabi.newpipe.player.gesture
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
-import androidx.core.view.isVisible
-import kotlin.math.abs
-import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
 import org.schabi.newpipe.MainActivity
-import org.schabi.newpipe.ktx.AnimationType
-import org.schabi.newpipe.ktx.animate
 import org.schabi.newpipe.player.ui.PopupPlayerUi
 
+/**
+ * Taps and double taps on the floating window. NewPipe Revamp: moving and resizing the window
+ * are handled by its root view (RevampPlayerRootLayout), which sees every touch first, so they
+ * work the same wherever the finger lands and never get stuck half way.
+ */
 class PopupPlayerGestureListener(
     private val playerUi: PopupPlayerUi
 ) : BasePlayerGestureListener(playerUi) {
 
-    private var isMoving = false
-
-    private var initialPopupX: Int = -1
-    private var initialPopupY: Int = -1
-    private var isResizing = false
-
-    // initial coordinates and distance between fingers
-    private var initPointerDistance = -1.0
-    private var initFirstPointerX = -1f
-    private var initFirstPointerY = -1f
-    private var initSecPointerX = -1f
-    private var initSecPointerY = -1f
-
     override fun onTouch(v: View, event: MotionEvent): Boolean {
         super.onTouch(v, event)
-        // NewPipe Revamp: a new touch always starts clean. Before, if a gesture was cancelled
-        // (the system took it, a menu opened…) "moving" or "resizing" stayed on, and from then
-        // on the window could not be moved or resized
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            resetGestureState()
-        }
-        if (event.pointerCount == 2 && !isMoving && !isResizing) {
-            if (DEBUG) {
-                Log.d(TAG, "onTouch() 2 finger pointer detected, enabling resizing.")
-            }
-            onPopupResizingStart()
-
-            // record coordinates of fingers
-            initFirstPointerX = event.getX(0)
-            initFirstPointerY = event.getY(0)
-            initSecPointerX = event.getX(1)
-            initSecPointerY = event.getY(1)
-            // record distance between fingers
-            initPointerDistance = hypot(
-                initFirstPointerX - initSecPointerX.toDouble(),
-                initFirstPointerY - initSecPointerY.toDouble()
-            )
-
-            isResizing = true
-        }
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && !isMoving && isResizing) {
-            if (DEBUG) {
-                Log.d(
-                    TAG,
-                    "onTouch() ACTION_MOVE > v = [$v], e1.getRaw =" +
-                        "[${event.rawX}, ${event.rawY}]"
-                )
-            }
-            return handleMultiDrag(event)
-        }
-        val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
-        if (event.actionMasked == MotionEvent.ACTION_UP || cancelled) {
-            if (DEBUG) {
-                Log.d(
-                    TAG,
-                    "onTouch() ACTION_UP/CANCEL > v = [$v], e1.getRaw =" +
-                        " [${event.rawX}, ${event.rawY}]"
-                )
-            }
-            if (isMoving) {
-                isMoving = false
-                if (cancelled) {
-                    // never close the window on a cancelled drag
-                    playerUi.closeOverlayBinding?.let { it.closeButton.animate(false, 200) }
-                    binding.closingOverlay.animate(false, 200)
-                    playerUi.revampSnapToEdge()
-                } else {
-                    onScrollEnd(event)
-                }
-            }
-            if (isResizing) {
-                isResizing = false
-
-                initPointerDistance = (-1).toDouble()
-                initFirstPointerX = (-1).toFloat()
-                initFirstPointerY = (-1).toFloat()
-                initSecPointerX = (-1).toFloat()
-                initSecPointerY = (-1).toFloat()
-
-                onPopupResizingEnd()
-                player.changeState(player.currentState)
-            }
-            if (!playerUi.isPopupClosing) {
-                playerUi.savePopupPositionAndSizeToPrefs()
-            }
-        }
-
         v.performClick()
         return true
-    }
-
-    override fun onScrollEnd(event: MotionEvent) {
-        super.onScrollEnd(event)
-        if (playerUi.isInsideClosingRadius(event)) {
-            playerUi.closePopup()
-        } else if (!playerUi.isPopupClosing) {
-            playerUi.closeOverlayBinding.closeButton.animate(false, 200)
-            binding.closingOverlay.animate(false, 200)
-            // NewPipe Revamp: glide to the nearest side, like picture-in-picture
-            playerUi.revampSnapToEdge()
-        }
-    }
-
-    private fun resetGestureState() {
-        isMoving = false
-        isResizing = false
-        initPointerDistance = -1.0
-        initFirstPointerX = -1f
-        initFirstPointerY = -1f
-        initSecPointerX = -1f
-        initSecPointerY = -1f
-    }
-
-    private fun handleMultiDrag(event: MotionEvent): Boolean {
-        if (initPointerDistance == -1.0 || event.pointerCount != 2) {
-            return false
-        }
-
-        // get the movements of the fingers
-        val firstPointerMove = hypot(
-            event.getX(0) - initFirstPointerX.toDouble(),
-            event.getY(0) - initFirstPointerY.toDouble()
-        )
-        val secPointerMove = hypot(
-            event.getX(1) - initSecPointerX.toDouble(),
-            event.getY(1) - initSecPointerY.toDouble()
-        )
-
-        // minimum threshold beyond which pinch gesture will work
-        val minimumMove = ViewConfiguration.get(player.context).scaledTouchSlop
-        if (max(firstPointerMove, secPointerMove) <= minimumMove) {
-            return false
-        }
-
-        // calculate current distance between the pointers
-        val currentPointerDistance = hypot(
-            event.getX(0) - event.getX(1).toDouble(),
-            event.getY(0) - event.getY(1).toDouble()
-        )
-
-        val popupWidth = playerUi.popupLayoutParams.width.toDouble()
-        // change co-ordinates of popup so the center stays at the same position
-        val newWidth = popupWidth * currentPointerDistance / initPointerDistance
-        initPointerDistance = currentPointerDistance
-        playerUi.popupLayoutParams.x += ((popupWidth - newWidth) / 2.0).toInt()
-
-        playerUi.checkPopupPositionBounds()
-        playerUi.updateScreenSize()
-        playerUi.changePopupSize(min(playerUi.screenWidth.toDouble(), newWidth).toInt())
-        return true
-    }
-
-    private fun onPopupResizingStart() {
-        if (DEBUG) {
-            Log.d(TAG, "onPopupResizingStart called")
-        }
-        binding.loadingPanel.visibility = View.GONE
-        playerUi.hideControls(0, 0)
-        binding.fastSeekOverlay.animate(false, 0)
-        binding.currentDisplaySeek.animate(false, 0, AnimationType.ALPHA, 0)
-    }
-
-    private fun onPopupResizingEnd() {
-        if (DEBUG) {
-            Log.d(TAG, "onPopupResizingEnd called")
-        }
-    }
-
-    override fun onLongPress(e: MotionEvent) {
-        playerUi.updateScreenSize()
-        playerUi.checkPopupPositionBounds()
-        playerUi.changePopupSize(playerUi.screenWidth)
-    }
-
-    override fun onFling(
-        e1: MotionEvent?,
-        e2: MotionEvent,
-        velocityX: Float,
-        velocityY: Float
-    ): Boolean {
-        return if (player.popupPlayerSelected()) {
-            val absVelocityX = abs(velocityX)
-            val absVelocityY = abs(velocityY)
-            if (absVelocityX.coerceAtLeast(absVelocityY) > TOSS_FLING_VELOCITY) {
-                if (absVelocityX > TOSS_FLING_VELOCITY) {
-                    // NewPipe Revamp: thrown sideways, it glides to that side
-                    playerUi.revampSnapToSide(velocityX > 0)
-                }
-                if (absVelocityY > TOSS_FLING_VELOCITY) {
-                    playerUi.popupLayoutParams.y = velocityY.toInt()
-                }
-                playerUi.checkPopupPositionBounds()
-                playerUi.windowManager.updateViewLayout(binding.root, playerUi.popupLayoutParams)
-                return true
-            }
-            return false
-        } else {
-            true
-        }
     }
 
     override fun onDownNotDoubleTapping(e: MotionEvent): Boolean {
@@ -224,10 +26,6 @@ class PopupPlayerGestureListener(
         // because the soft input is visible (the draggable area is currently resized).
         playerUi.updateScreenSize()
         playerUi.checkPopupPositionBounds()
-        playerUi.popupLayoutParams.let {
-            initialPopupX = it.x
-            initialPopupY = it.y
-        }
         return true // we want `super.onDown(e)` to be called
     }
 
@@ -253,45 +51,7 @@ class PopupPlayerGestureListener(
         distanceX: Float,
         distanceY: Float
     ): Boolean {
-        if (initialEvent == null) {
-            return false
-        }
-
-        if (isResizing) {
-            return super.onScroll(initialEvent, movingEvent, distanceX, distanceY)
-        }
-
-        if (!isMoving) {
-            playerUi.closeOverlayBinding.closeButton.animate(true, 200)
-        }
-
-        isMoving = true
-
-        val diffX = (movingEvent.rawX - initialEvent.rawX)
-        val posX = (initialPopupX + diffX).coerceIn(
-            0f,
-            (playerUi.screenWidth - playerUi.popupLayoutParams.width).toFloat()
-                .coerceAtLeast(0f)
-        )
-        val diffY = (movingEvent.rawY - initialEvent.rawY)
-        val posY = (initialPopupY + diffY).coerceIn(
-            0f,
-            (playerUi.screenHeight - playerUi.popupLayoutParams.height).toFloat()
-                .coerceAtLeast(0f)
-        )
-
-        playerUi.popupLayoutParams.x = posX.toInt()
-        playerUi.popupLayoutParams.y = posY.toInt()
-
-        // -- Determine if the ClosingOverlayView (red X) has to be shown or hidden --
-        val showClosingOverlayView: Boolean = playerUi.isInsideClosingRadius(movingEvent)
-        // Check if a view is in expected state and if not animate it into the correct state
-        if (binding.closingOverlay.isVisible != showClosingOverlayView) {
-            binding.closingOverlay.animate(showClosingOverlayView, 200)
-        }
-
-        playerUi.windowManager.updateViewLayout(binding.root, playerUi.popupLayoutParams)
-        return true
+        return false // the root view moves the window
     }
 
     override fun getDisplayPortion(e: MotionEvent): DisplayPortion {
@@ -312,6 +72,5 @@ class PopupPlayerGestureListener(
     companion object {
         private val TAG = PopupPlayerGestureListener::class.java.simpleName
         private val DEBUG = MainActivity.DEBUG
-        private const val TOSS_FLING_VELOCITY = 2500
     }
 }

@@ -2,6 +2,7 @@ package org.schabi.newpipe.player.ui;
 
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static org.schabi.newpipe.MainActivity.DEBUG;
+import static org.schabi.newpipe.ktx.ViewUtils.animate;
 import static org.schabi.newpipe.player.helper.PlayerHelper.getMinimumVideoHeight;
 
 import android.animation.Animator;
@@ -51,6 +52,7 @@ import org.schabi.newpipe.player.gesture.PopupPlayerGestureListener;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.notification.NotificationConstants;
 import org.schabi.newpipe.util.DeviceUtils;
+import org.schabi.newpipe.views.RevampPlayerRootLayout;
 
 public final class PopupPlayerUi extends VideoPlayerUi {
     private static final String TAG = PopupPlayerUi.class.getSimpleName();
@@ -117,6 +119,110 @@ public final class PopupPlayerUi extends VideoPlayerUi {
     };
 
 
+    /* Faster than this (pixels per second) and the window is thrown to that side. */
+    private static final float REVAMP_TOSS_VELOCITY = 1800f;
+    private int revampDragStartX;
+    private int revampDragStartY;
+
+    /* Moving (one finger) and resizing (two fingers), for any touch on the window. */
+    private final RevampPlayerRootLayout.DragCallback revampDragCallback =
+            new RevampPlayerRootLayout.DragCallback() {
+        @Override
+        public void onRevampDragStart() {
+            if (anyPopupViewIsNull() || isPopupClosing) {
+                return;
+            }
+            if (revampSnapAnimator != null) {
+                revampSnapAnimator.cancel();
+            }
+            updateScreenSize();
+            checkPopupPositionBounds();
+            revampDragStartX = popupLayoutParams.x;
+            revampDragStartY = popupLayoutParams.y;
+            if (closeOverlayBinding != null) {
+                animate(closeOverlayBinding.closeButton, true, 200);
+            }
+        }
+
+        @Override
+        public void onRevampDragMove(@NonNull final MotionEvent ev, final float dx,
+                                     final float dy) {
+            if (anyPopupViewIsNull() || isPopupClosing) {
+                return;
+            }
+            popupLayoutParams.x = MathUtils.clamp(revampDragStartX + (int) dx, 0,
+                    Math.max(0, screenWidth - popupLayoutParams.width));
+            popupLayoutParams.y = MathUtils.clamp(revampDragStartY + (int) dy, 0,
+                    Math.max(0, screenHeight - popupLayoutParams.height));
+            windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
+            if (closeOverlayBinding != null) {
+                final boolean inside = isInsideClosingRadius(ev);
+                if ((binding.closingOverlay.getVisibility() == View.VISIBLE) != inside) {
+                    animate(binding.closingOverlay, inside, 200);
+                }
+            }
+        }
+
+        @Override
+        public void onRevampDragEnd(@NonNull final MotionEvent ev, final boolean cancelled,
+                                    final float velocityX) {
+            if (anyPopupViewIsNull() || isPopupClosing) {
+                return;
+            }
+            // never close on a touch the system took
+            if (!cancelled && closeOverlayBinding != null && isInsideClosingRadius(ev)) {
+                closePopup();
+                return;
+            }
+            if (closeOverlayBinding != null) {
+                animate(closeOverlayBinding.closeButton, false, 200);
+            }
+            animate(binding.closingOverlay, false, 200);
+            savePopupPositionAndSizeToPrefs();
+            if (Math.abs(velocityX) > REVAMP_TOSS_VELOCITY) {
+                revampSnapToSide(velocityX > 0);
+            } else {
+                revampSnapToEdge();
+            }
+        }
+
+        @Override
+        public void onRevampResizeStart() {
+            if (anyPopupViewIsNull() || isPopupClosing) {
+                return;
+            }
+            if (revampSnapAnimator != null) {
+                revampSnapAnimator.cancel();
+            }
+            binding.loadingPanel.setVisibility(View.GONE);
+            hideControls(0, 0);
+            updateScreenSize();
+        }
+
+        @Override
+        public void onRevampResize(final float factor) {
+            if (anyPopupViewIsNull() || isPopupClosing) {
+                return;
+            }
+            final int width = popupLayoutParams.width;
+            final int newWidth = (int) Math.min(screenWidth, width * factor);
+            // the center stays where it is
+            popupLayoutParams.x += (width - newWidth) / 2;
+            changePopupSize(newWidth);
+            checkPopupPositionBounds();
+            windowManager.updateViewLayout(binding.getRoot(), popupLayoutParams);
+        }
+
+        @Override
+        public void onRevampResizeEnd() {
+            if (anyPopupViewIsNull() || isPopupClosing) {
+                return;
+            }
+            player.changeState(player.getCurrentState());
+            savePopupPositionAndSizeToPrefs();
+        }
+    };
+
     /*//////////////////////////////////////////////////////////////////////////
     // Constructor, setup, destroy
     //////////////////////////////////////////////////////////////////////////*/
@@ -157,8 +263,8 @@ public final class PopupPlayerUi extends VideoPlayerUi {
         popupLayoutParams.alpha = revampOpacityPercent() / 100f;
         binding.surfaceView.setHeights(popupLayoutParams.height, popupLayoutParams.height);
         revampSetRoundedCorners(true);
-        // drags that start on a button move the window too
-        binding.getRoot().setRevampDragListener(getRevampGestureListener());
+        // moving and resizing are handled by the root, wherever the finger lands
+        binding.getRoot().setRevampDragCallback(revampDragCallback);
 
         checkPopupPositionBounds();
 
@@ -254,7 +360,7 @@ public final class PopupPlayerUi extends VideoPlayerUi {
             // the same views are used by the main player afterwards
             binding.revampOpacityPanel.setVisibility(View.GONE);
             revampSetRoundedCorners(false);
-            binding.getRoot().setRevampDragListener(null);
+            binding.getRoot().setRevampDragCallback(null);
         }
         super.destroy();
         removePopupFromView();

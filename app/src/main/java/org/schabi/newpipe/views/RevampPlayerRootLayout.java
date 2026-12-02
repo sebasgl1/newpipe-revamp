@@ -1,10 +1,9 @@
 package org.schabi.newpipe.views;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
-import android.view.View;
+import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.widget.RelativeLayout;
 
@@ -12,18 +11,68 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * NewPipe Revamp: root of the player. In the floating window, a drag that starts on a button
- * (play, next, fullscreen…) still moves the window: once the finger has moved a little, or a
- * second finger touches for resizing, the touch is taken from the button and given to the
- * window's gestures. A plain tap still presses the button, and seek bars keep their drags
- * (they ask not to be interrupted).
+ * NewPipe Revamp: root of the player. In the floating window it handles moving (one finger)
+ * and resizing (two fingers) by itself, before any child sees the touch, so it works the same
+ * wherever the finger lands: on the video, on a button, with the controls shown or hidden.
+ * A plain tap still reaches the button or the player's gestures, and seek bars keep their
+ * drags (they ask the parent not to take them).
  */
 public class RevampPlayerRootLayout extends RelativeLayout {
+
+    /** What the floating window does with the gestures. */
+    public interface DragCallback {
+        /** One finger started moving the window. */
+        void onRevampDragStart();
+
+        /**
+         * The finger moved.
+         *
+         * @param ev the touch, in this view's coordinates
+         * @param dx horizontal distance from where the finger first touched, in pixels
+         * @param dy vertical distance from where the finger first touched, in pixels
+         */
+        void onRevampDragMove(@NonNull MotionEvent ev, float dx, float dy);
+
+        /**
+         * The finger was lifted (or the touch was taken by the system).
+         *
+         * @param ev        the last touch, in this view's coordinates
+         * @param cancelled true if the system took the touch
+         * @param velocityX horizontal speed when lifted, in pixels per second
+         */
+        void onRevampDragEnd(@NonNull MotionEvent ev, boolean cancelled, float velocityX);
+
+        /** A second finger touched: resizing starts. */
+        void onRevampResizeStart();
+
+        /**
+         * The fingers moved apart or together.
+         *
+         * @param factor new size divided by the previous one
+         */
+        void onRevampResize(float factor);
+
+        /** Resizing ended. */
+        void onRevampResizeEnd();
+    }
+
+    private static final int IDLE = 0;
+    private static final int DRAG = 1;
+    private static final int RESIZE = 2;
+    /* resizing ended but a finger is still down: ignore it until it is lifted */
+    private static final int DONE = 3;
+
     @Nullable
-    private View.OnTouchListener dragListener;
+    private DragCallback callback;
     private final int touchSlop;
+    private int state = IDLE;
+    /* a child (a seek bar) asked to keep this touch */
+    private boolean childClaimed;
     private float downRawX;
     private float downRawY;
+    private double lastDistance;
+    @Nullable
+    private VelocityTracker velocityTracker;
 
     public RevampPlayerRootLayout(@NonNull final Context context) {
         this(context, null);
@@ -36,47 +85,151 @@ public class RevampPlayerRootLayout extends RelativeLayout {
     }
 
     /**
-     * Turns the drag takeover on (floating window) or off (null).
+     * Turns the window gestures on (floating window) or off (null).
      *
-     * @param listener the window's gesture listener, or null
+     * @param dragCallback what to do with the gestures, or null
      */
-    public void setRevampDragListener(@Nullable final View.OnTouchListener listener) {
-        dragListener = listener;
+    public void setRevampDragCallback(@Nullable final DragCallback dragCallback) {
+        callback = dragCallback;
+        state = IDLE;
+        releaseTracker();
     }
 
     @Override
-    public boolean onInterceptTouchEvent(final MotionEvent ev) {
-        if (dragListener == null) {
-            return super.onInterceptTouchEvent(ev);
+    public void requestDisallowInterceptTouchEvent(final boolean disallow) {
+        childClaimed = disallow;
+        super.requestDisallowInterceptTouchEvent(disallow);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(final MotionEvent ev) {
+        if (callback == null) {
+            return super.dispatchTouchEvent(ev);
         }
-        switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                downRawX = ev.getRawX();
-                downRawY = ev.getRawY();
-                return false;
-            case MotionEvent.ACTION_POINTER_DOWN:
-                return takeOver(ev); // two fingers: resizing
-            case MotionEvent.ACTION_MOVE:
-                if (ev.getPointerCount() == 1
-                        && Math.hypot(ev.getRawX() - downRawX, ev.getRawY() - downRawY)
-                        > touchSlop) {
-                    return takeOver(ev);
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            // every touch starts clean, whatever happened to the previous one
+            state = IDLE;
+            childClaimed = false;
+            downRawX = ev.getRawX();
+            downRawY = ev.getRawY();
+            releaseTracker();
+            velocityTracker = VelocityTracker.obtain();
+        }
+        trackVelocity(ev);
+
+        switch (state) {
+            case DRAG:
+                handleDrag(ev, action);
+                return true;
+            case RESIZE:
+                handleResize(ev, action);
+                return true;
+            case DONE:
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    state = IDLE;
+                    releaseTracker();
                 }
-                return false;
+                return true;
             default:
-                return false;
+                break;
+        }
+
+        if (!childClaimed) {
+            if (action == MotionEvent.ACTION_POINTER_DOWN && ev.getPointerCount() == 2) {
+                cancelChildren(ev);
+                state = RESIZE;
+                lastDistance = pointerDistance(ev);
+                callback.onRevampResizeStart();
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE && ev.getPointerCount() == 1
+                    && Math.hypot(ev.getRawX() - downRawX, ev.getRawY() - downRawY)
+                    > touchSlop) {
+                cancelChildren(ev);
+                state = DRAG;
+                callback.onRevampDragStart();
+                callback.onRevampDragMove(ev, ev.getRawX() - downRawX, ev.getRawY() - downRawY);
+                return true;
+            }
+        }
+        final boolean handled = super.dispatchTouchEvent(ev);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            releaseTracker();
+        }
+        return handled;
+    }
+
+    private void handleDrag(final MotionEvent ev, final int action) {
+        if (callback == null) {
+            return;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            callback.onRevampDragMove(ev, ev.getRawX() - downRawX, ev.getRawY() - downRawY);
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            float velocityX = 0;
+            if (velocityTracker != null) {
+                velocityTracker.computeCurrentVelocity(1000);
+                velocityX = velocityTracker.getXVelocity();
+            }
+            state = IDLE;
+            releaseTracker();
+            callback.onRevampDragEnd(ev, action == MotionEvent.ACTION_CANCEL, velocityX);
         }
     }
 
-    /* The gestures never saw this touch start (a button had it): tell them it starts now. */
-    @SuppressLint("ClickableViewAccessibility")
-    private boolean takeOver(final MotionEvent ev) {
-        if (dragListener != null && ev.getPointerCount() == 1) {
-            final MotionEvent down = MotionEvent.obtain(ev);
-            down.setAction(MotionEvent.ACTION_DOWN);
-            dragListener.onTouch(this, down);
-            down.recycle();
+    private void handleResize(final MotionEvent ev, final int action) {
+        if (callback == null) {
+            return;
         }
-        return true;
+        if (action == MotionEvent.ACTION_MOVE && ev.getPointerCount() >= 2) {
+            final double distance = pointerDistance(ev);
+            if (lastDistance > 0 && distance > 0) {
+                callback.onRevampResize((float) (distance / lastDistance));
+            }
+            lastDistance = distance;
+        } else if (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP
+                || action == MotionEvent.ACTION_CANCEL) {
+            final boolean finished = action != MotionEvent.ACTION_POINTER_UP;
+            state = finished ? IDLE : DONE;
+            if (finished) {
+                releaseTracker();
+            }
+            callback.onRevampResizeEnd();
+        }
+    }
+
+    /* Buttons and the player's tap gestures stop following this touch. */
+    private void cancelChildren(final MotionEvent ev) {
+        final MotionEvent cancel = MotionEvent.obtain(ev);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(cancel);
+        cancel.recycle();
+    }
+
+    /* Distance between the first two fingers (the same inside the window or on screen). */
+    private static double pointerDistance(final MotionEvent ev) {
+        if (ev.getPointerCount() < 2) {
+            return -1;
+        }
+        return Math.hypot(ev.getX(0) - ev.getX(1), ev.getY(0) - ev.getY(1));
+    }
+
+    private void trackVelocity(final MotionEvent ev) {
+        if (velocityTracker == null) {
+            return;
+        }
+        // screen coordinates: the window moves under the finger
+        final MotionEvent onScreen = MotionEvent.obtain(ev);
+        onScreen.setLocation(ev.getRawX(), ev.getRawY());
+        velocityTracker.addMovement(onScreen);
+        onScreen.recycle();
+    }
+
+    private void releaseTracker() {
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
     }
 }
