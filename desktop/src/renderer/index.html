@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+                 img-src 'self' https: data: blob:; media-src 'self' https: data: blob:;
+                 connect-src 'self' https: data: blob:; font-src 'self' data: https:;">
+  <title>NewPipe Revamp</title>
+  <link rel="stylesheet" href="app://ui/vendor/controls.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- pestañas, como un navegador (los botones de Windows quedan a la derecha) -->
+  <div id="tabstrip">
+    <div id="tabs" role="tablist"></div>
+    <button id="newtab" class="icon-btn" title="Nueva pestaña (Ctrl+T)"></button>
+    <div class="drag-fill"></div>
+  </div>
+
+  <!-- barra de navegación de la pestaña activa -->
+  <header id="toolbar">
+    <div class="nav-buttons">
+      <button id="back" class="icon-btn" title="Atrás (Alt+←)"></button>
+      <button id="forward" class="icon-btn" title="Adelante (Alt+→)"></button>
+      <button id="reload" class="icon-btn" title="Recargar (F5)"></button>
+    </div>
+    <a id="logo" href="#" title="Inicio">
+      <span class="logo-mark"></span><span class="logo-text">NewPipe <b>Revamp</b></span>
+    </a>
+    <form id="searchform" autocomplete="off">
+      <div class="search-box">
+        <input id="search" type="search" placeholder="Buscar o pegar un enlace de YouTube"
+               spellcheck="false">
+        <ul id="suggest" hidden></ul>
+      </div>
+      <button id="searchbtn" class="search-btn" type="submit" title="Buscar"></button>
+    </form>
+    <div class="right-buttons">
+      <button id="library" class="icon-btn" title="Biblioteca: suscripciones e historial"></button>
+    </div>
+  </header>
+
+  <!-- contenido: una capa por pestaña, solo se ve la activa -->
+  <main id="pages"></main>
+
+  <div id="menu" class="context-menu" hidden></div>
+  <div id="toast" hidden></div>
+
+  <script src="app://ui/vendor/shaka-player.ui.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

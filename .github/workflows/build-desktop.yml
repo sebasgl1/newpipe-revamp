@@ -1,0 +1,57 @@
+name: Compilar escritorio (Windows)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Revisar el código
+        run: npm run check
+
+      - name: Empaquetar para Windows (instalador y portable)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --publish never -c.extraMetadata.version=0.1.${{ github.run_number }}
+
+      # Cada compilación queda como una versión nueva en Releases (sin artefactos de Actions).
+      # No se marca como "la más reciente" para que el APK siga siéndolo.
+      - name: Publicar versión en Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          TAG="desktop-${{ github.run_number }}"
+          gh release create "$TAG" dist/*.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "NewPipe Revamp para Windows #${{ github.run_number }}" \
+            --notes "Versión de escritorio (Windows 10/11, 64 bits). Instalador: NewPipe-Revamp-Setup. Sin instalar: portable. Commit ${GITHUB_SHA::7} ($(date -u +%F))." \
+            --latest=false

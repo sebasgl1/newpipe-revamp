@@ -1,0 +1,76 @@
+{
+  "name": "newpipe-revamp-desktop",
+  "productName": "NewPipe Revamp",
+  "version": "0.1.0",
+  "description": "NewPipe Revamp para Windows: YouTube sin anuncios, con pestañas como un navegador",
+  "author": "sebasgl1",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "mock": "cross-env NPR_MOCK=1 electron .",
+    "check": "node scripts/check.mjs",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "shaka-player": "5.3.7",
+    "youtubei.js": "18.3.0"
+  },
+  "devDependencies": {
+    "cross-env": "10.1.0",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.sebasgl1.newpiperevamp.desktop",
+    "productName": "NewPipe Revamp",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "build/icon.png",
+      "node_modules/**/*",
+      "!node_modules/shaka-player/**/*",
+      "node_modules/shaka-player/package.json",
+      "node_modules/shaka-player/dist/shaka-player.ui.js",
+      "node_modules/shaka-player/dist/controls.css"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "NewPipe Revamp"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "NewPipe Revamp",
+      "artifactName": "NewPipe-Revamp-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "NewPipe-Revamp-${version}-portable.${ext}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sebasgl1/newpipe-revamp.git"
+  },
+  "homepage": "https://github.com/sebasgl1/newpipe-revamp"
+}
