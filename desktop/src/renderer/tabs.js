@@ -39,7 +39,14 @@ export class Tab {
         e.stopPropagation();
         this.manager.close(this);
       } });
-    const button = el('div.tab', { role: 'tab', draggable: 'true', 'data-tab': this.id },
+    const button = el('div.tab', { role: 'tab', tabindex: '0', draggable: 'true',
+      'data-tab': this.id, onkeydown: (e) => {
+        if (e.target === button && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.manager.activate(this);
+        }
+      } },
       icon, title, sound, close);
     button.addEventListener('mousedown', (e) => {
       if (e.button === 0 && !e.target.closest('.tab-close')) {
@@ -87,6 +94,7 @@ export class Tab {
       navigate: (route, opts) => this.manager.open(route, { ...opts, from: this }),
       settings: this.manager.settings,
       setSetting: (k, v) => this.manager.setSetting(k, v),
+      menu: (x, y, items) => this.manager.showMenu(x, y, items),
     };
   }
 
@@ -194,7 +202,7 @@ export class Tab {
 }
 
 export class TabManager {
-  constructor({ strip, pages, settings, onActiveChanged, onTabMenu, onChange }) {
+  constructor({ strip, pages, settings, onActiveChanged, onTabMenu, onChange, showMenu }) {
     this.strip = strip;
     this.pages = pages;
     this.tabs = [];
@@ -205,6 +213,7 @@ export class TabManager {
     this.onActiveChanged = onActiveChanged;
     this.onTabMenu = onTabMenu;
     this.onChange = onChange;
+    this.showMenu = showMenu;
   }
 
   setSetting(key, value) {
@@ -240,6 +249,9 @@ export class TabManager {
   activate(tab) {
     if (!tab || this.active === tab) {
       return;
+    }
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {}); // el video en pantalla completa se queda atrás
     }
     const prev = this.active;
     if (prev) {

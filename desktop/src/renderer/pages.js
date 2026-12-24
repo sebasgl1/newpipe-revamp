@@ -20,7 +20,10 @@ function avatar(url, size = 36, cls = '') {
 const durationSeconds = (text) => String(text || '').split(':').map(Number)
   .reduce((acc, n) => (Number.isNaN(n) ? NaN : acc * 60 + n), 0);
 
-export function videoCard(v, layout = 'grid') {
+/* Listas abiertas en esta sesión, para seguir con el siguiente video de la misma lista. */
+const openLists = new Map();
+
+export function videoCard(v, layout = 'grid', list = null) {
   const progress = store.progress(v.id);
   const total = durationSeconds(v.duration);
   const pct = progress && total > 0 ? Math.min(100, Math.round((progress / total) * 100)) : 0;
@@ -36,8 +39,9 @@ export function videoCard(v, layout = 'grid') {
     v.verified ? el('span.verified', { html: icons.verified }) : null)
     : null;
   return el(`a.card.video-card.${layout}`, { href: '#', 'data-route': routeAttr({ type: 'watch',
-    id: v.id }), 'data-video': JSON.stringify({ id: v.id, title: v.title, channel: v.channel,
-    channelId: v.channelId }), title: v.title },
+    id: v.id, list: list || undefined }), 'data-video': JSON.stringify({ id: v.id,
+    title: v.title, channel: v.channel, channelId: v.channelId, thumb: v.thumb,
+    duration: v.duration }), title: v.title },
   thumb,
   el('div.card-body', {},
     layout === 'grid' && v.channelAvatar ? avatar(v.channelAvatar, 36) : null,
@@ -59,7 +63,7 @@ function channelCard(c) {
 
 function playlistCard(p) {
   return el('a.card.video-card.grid.playlist-card', { href: '#',
-    'data-url': `https://www.youtube.com/playlist?list=${p.id}`, title: p.title },
+    'data-route': routeAttr({ type: 'playlist', id: p.id }), title: p.title },
   el('div.thumb', {}, el('img', { src: p.thumb, alt: '', loading: 'lazy',
     referrerpolicy: 'no-referrer' }), el('span.badge', { text: p.count || 'Lista' })),
   el('div.card-body', {}, el('div.card-text', {},
@@ -67,14 +71,14 @@ function playlistCard(p) {
     el('div.card-meta', { text: `${p.channel || ''} · Lista de reproducción` }))));
 }
 
-export function cardFor(item, layout) {
+export function cardFor(item, layout, list = null) {
   if (item.kind === 'channel') {
     return channelCard(item);
   }
   if (item.kind === 'playlist') {
     return playlistCard(item);
   }
-  return videoCard(item, layout);
+  return videoCard(item, layout, list);
 }
 
 function spinner() {
@@ -89,7 +93,7 @@ function errorBox(message, onRetry) {
 }
 
 /* Lista que carga más resultados al llegar al final. */
-function infiniteList(container, initialMore, loadMore, layout) {
+function infiniteList(container, initialMore, loadMore, layout, list = null) {
   let more = initialMore;
   let busy = false;
   const sentinel = el('div.sentinel');
@@ -104,7 +108,7 @@ function infiniteList(container, initialMore, loadMore, layout) {
       const res = await loadMore(more);
       more = res.more;
       for (const item of res.items) {
-        container.append(cardFor(item, layout));
+        container.append(cardFor(item, layout, list));
       }
     } catch (e) {
       more = null;
@@ -188,12 +192,15 @@ export function homePage(ctx) {
       grid.append(spinner());
     }
     if (!fresh) {
-      pool(subs, 4, (s) => np.channelLatest(s.id)).then((lists) => {
+      pool(subs, 8, (s) => np.channelLatest(s.id)).then((lists) => {
         if (page.destroyed) {
           return;
         }
+        const avatars = new Map(subs.map((s) => [s.id, s.avatar]));
+        const when = (v) => v.at || Date.now() - agoSeconds(v.published) * 1000;
         const items = lists.filter(Boolean).flat()
-          .sort((a, b) => agoSeconds(a.published) - agoSeconds(b.published));
+          .map((v) => ({ ...v, channelAvatar: v.channelAvatar || avatars.get(v.channelId) }))
+          .sort((a, b) => when(b) - when(a));
         if (items.length) {
           store.setFeedCache(items.slice(0, 120));
           show(items);
@@ -282,6 +289,18 @@ export function searchPage(ctx, route) {
 /* -------------------------------------------------------------------------------------------
  * Video
  * ----------------------------------------------------------------------------------------- */
+const SEGMENT_NAMES = { sponsor: 'patrocinio', selfpromo: 'autopromoción', intro: 'intro',
+  interaction: 'recordatorio de suscribirse', outro: 'cierre', music_offtopic: 'parte sin música' };
+
+/* Botones de descarga que muestran cuánto va. */
+const progressLabels = new Map();
+np.onDownloadProgress(({ id, percent }) => {
+  const label = progressLabels.get(id);
+  if (label) {
+    label.textContent = `Descargando ${percent} %`;
+  }
+});
+
 export function watchPage(ctx, route) {
   const page = basePage('Cargando…');
   page.iconHtml = icons.play;
@@ -300,7 +319,9 @@ export function watchPage(ctx, route) {
   let saveTimer = null;
   let addedToHistory = false;
   let captionsAdded = false;
-  const startAt = route.t != null ? Number(route.t) : store.progress(route.id);
+  let segments = [];
+  const failed = []; // formas de pedir el video que no funcionaron
+  let startAt = route.t != null ? Number(route.t) : store.progress(route.id);
   const autoplayWanted = route.autoplay !== false;
 
   page.state = () => ({ t: handle ? Math.floor(handle.video.currentTime || 0) : route.t });
@@ -321,6 +342,9 @@ export function watchPage(ctx, route) {
     saveProgress();
   };
   page.onShow = () => {
+    if (page.media) {
+      navigator.mediaSession.metadata = page.media; // teclas multimedia y panel de Windows
+    }
     if (handle && resumeOnShow) {
       resumeOnShow = false;
       handle.play();
@@ -330,22 +354,81 @@ export function watchPage(ctx, route) {
   const showError = (message) => {
     playerHost.replaceChildren(el('div.player-placeholder.error', {},
       errorBox(message, () => { playerHost.replaceChildren(el('div.player-placeholder', {},
-        spinner())); loadPlayer(); }),
+        spinner())); failed.length = 0; loadPlayer(); }),
       el('button.btn.ghost', { text: 'Abrir en el navegador',
         onclick: () => np.openExternal(videoUrl(route.id)) })));
   };
 
+  /* Si una forma de pedir el video falla (YouTube las va cerrando), prueba la siguiente. */
+  async function openPlayer() {
+    for (;;) {
+      const source = await np.playback(route.id, [...failed]);
+      if (page.destroyed) {
+        return null;
+      }
+      try {
+        return await createPlayer(playerHost, source, {
+          start: startAt || 0,
+          poster: `https://i.ytimg.com/vi/${route.id}/maxresdefault.jpg`,
+          captions: data ? data.captions : [],
+          maxHeight: ctx.settings.maxHeight,
+          onFail: () => recover(source.client),
+        });
+      } catch (e) {
+        if (failed.includes(source.client)) {
+          throw e;
+        }
+        failed.push(source.client);
+        playerHost.replaceChildren(el('div.player-placeholder', {}, spinner()));
+      }
+    }
+  }
+
+  function recover(clientName) {
+    if (page.destroyed || failed.includes(clientName) || !handle) {
+      return;
+    }
+    failed.push(clientName);
+    startAt = handle.video.currentTime || startAt;
+    const old = handle;
+    handle = null;
+    clearInterval(saveTimer);
+    old.destroy();
+    playerHost.replaceChildren(el('div.player-placeholder', {}, spinner()));
+    loadPlayer();
+  }
+
+  function nextVideo() {
+    const list = route.list && openLists.get(route.list);
+    if (list) {
+      const i = list.findIndex((v) => v.id === route.id);
+      return i >= 0 && list[i + 1] ? { type: 'watch', id: list[i + 1].id, list: route.list }
+        : null;
+    }
+    const next = data && data.related.find((r) => r.kind === 'video' && !r.live);
+    return next ? { type: 'watch', id: next.id } : null;
+  }
+
+  function skipSegments(v) {
+    if (v.paused || v.seeking) {
+      return;
+    }
+    const s = segments.find((x) => !x.done && v.currentTime >= x.start
+      && v.currentTime < x.end - 0.5);
+    if (s) {
+      s.done = true; // si te devuelves a propósito, no vuelve a saltar
+      v.currentTime = Math.min(s.end, v.duration || s.end);
+      toast(`Saltado: ${SEGMENT_NAMES[s.category] || s.category}`);
+    }
+  }
+
   async function loadPlayer() {
     try {
-      const source = await np.playback(route.id);
-      if (page.destroyed) {
+      const opened = await openPlayer();
+      if (!opened) {
         return;
       }
-      handle = await createPlayer(playerHost, source, {
-        start: startAt || 0,
-        poster: `https://i.ytimg.com/vi/${route.id}/maxresdefault.jpg`,
-        captions: data ? data.captions : [],
-      });
+      handle = opened;
       captionsAdded = Boolean(data);
       if (page.destroyed) {
         handle.destroy();
@@ -368,14 +451,13 @@ export function watchPage(ctx, route) {
         ctx.changed();
       });
       v.addEventListener('pause', () => { saveProgress(); ctx.changed(); });
+      v.addEventListener('timeupdate', () => skipSegments(v));
       v.addEventListener('ended', () => {
         ctx.changed();
         store.setProgress(route.id, 0, 0);
-        if (ctx.isActive() && ctx.settings.autoplayNext && data && data.related.length) {
-          const next = data.related.find((r) => r.kind === 'video' && !r.live);
-          if (next) {
-            ctx.navigate({ type: 'watch', id: next.id });
-          }
+        const next = ctx.isActive() && ctx.settings.autoplayNext ? nextVideo() : null;
+        if (next) {
+          ctx.navigate(next);
         }
       });
       saveTimer = setInterval(saveProgress, 5000);
@@ -393,8 +475,81 @@ export function watchPage(ctx, route) {
     }
   }
 
+  /* Botón de una lista propia (Me gusta, Ver más tarde). */
+  function listPill(name, icon, text, extra) {
+    const pill = el('button.pill', { title: text });
+    const paint = () => {
+      const on = store.inList(name, route.id);
+      pill.classList.toggle('on', on);
+      pill.setAttribute('aria-pressed', String(on));
+      pill.innerHTML = icons[on && name === 'later' ? 'check' : icon];
+      pill.append(el('span', { text: extra || text }));
+    };
+    pill.onclick = () => {
+      const on = store.toggleInList(name, { id: route.id, title: data.title,
+        channel: data.channel.name, channelId: data.channel.id,
+        thumb: `https://i.ytimg.com/vi/${route.id}/hqdefault.jpg`,
+        duration: data.duration ? formatTime(data.duration) : '' });
+      toast(`${on ? 'Guardado en' : 'Quitado de'} ${text}`);
+      paint();
+    };
+    paint();
+    return pill;
+  }
+
+  function dislikePill() {
+    const pill = el('span.pill', { hidden: true, title: 'No me gusta (estimado)',
+      html: icons.dislike });
+    if (ctx.settings.dislikes) {
+      np.dislikes(route.id).then((n) => {
+        if (n != null) {
+          pill.append(el('span', { text: formatCount(n) }));
+          pill.hidden = false;
+        }
+      }).catch(() => {});
+    }
+    return pill;
+  }
+
+  function downloadPill() {
+    const label = el('span', { text: 'Descargar' });
+    const pill = el('button.pill', { html: icons.download });
+    pill.append(label);
+    pill.onclick = () => {
+      const r = pill.getBoundingClientRect();
+      ctx.menu(r.left, r.bottom + 4, [
+        ['Video (un solo archivo)', () => startDownload(pill, label, 'video')],
+        ['Solo audio (.m4a)', () => startDownload(pill, label, 'audio')],
+      ]);
+    };
+    return pill;
+  }
+
+  async function startDownload(pill, label, kind) {
+    pill.disabled = true;
+    label.textContent = 'Descargando…';
+    progressLabels.set(route.id, label);
+    try {
+      const res = await np.download(route.id, kind);
+      toast(`Guardado en Descargas: ${res.name}`, 5000);
+      np.showFile(res.file);
+    } catch (e) {
+      toast(e.message.split('\n')[0], 5000);
+    }
+    progressLabels.delete(route.id);
+    pill.disabled = false;
+    label.textContent = 'Descargar';
+  }
+
   function renderInfo(d) {
     page.title = d.title;
+    if (navigator.mediaSession && window.MediaMetadata) {
+      page.media = new MediaMetadata({ title: d.title, artist: d.channel.name,
+        artwork: [{ src: `https://i.ytimg.com/vi/${route.id}/hqdefault.jpg` }] });
+      if (ctx.isActive()) {
+        navigator.mediaSession.metadata = page.media;
+      }
+    }
     page.icon = d.channel.avatar || null;
     ctx.changed();
     const subscribed = () => store.isSubscribed(d.channel.id);
@@ -452,8 +607,10 @@ export function watchPage(ctx, route) {
         el('div.owner-subs', { text: d.channel.subscribers }))),
         subBtn,
         el('div.actions', {},
-          d.likes != null ? el('span.pill', { html: `${icons.like}<span>${formatCount(d.likes)}`
-            + '</span>' }) : null,
+          listPill('liked', 'like', 'Me gusta', d.likes != null ? formatCount(d.likes) : null),
+          dislikePill(),
+          listPill('later', 'later', 'Ver más tarde'),
+          downloadPill(),
           el('button.pill', { html: `${icons.share}<span>Copiar enlace</span>`, onclick: () => {
             np.copy(videoUrl(route.id, handle ? handle.video.currentTime : 0));
             toast('Enlace copiado (con el minuto actual)');
@@ -500,7 +657,8 @@ export function watchPage(ctx, route) {
                 c.pinned ? el('span.pinned', { text: 'Fijado' }) : null),
               el('div.comment-text', {}, richText(c.text, (s) => handle && handle.seek(s))),
               el('div.comment-foot', {},
-                c.likes ? el('span', { html: `${icons.like}<span>${c.likes}</span>` }) : null,
+                c.likes ? el('span', {}, el('span', { html: icons.like }), String(c.likes))
+                  : null,
                 c.replies ? el('span.replies', { text: `${c.replies} respuestas` }) : null))));
         }
         more = res.more;
@@ -550,6 +708,10 @@ export function watchPage(ctx, route) {
       related.replaceChildren();
     }
   });
+
+  if (ctx.settings.sponsorblock) {
+    np.segments(route.id).then((list) => { segments = list; }).catch(() => {});
+  }
 
   // datos y video a la vez; los subtítulos se agregan si los datos llegan primero
   loadInfo().finally(() => {});
@@ -631,7 +793,8 @@ export function channelPage(ctx, route) {
       paint();
       const grid = el('div.grid');
       root.replaceChildren(
-        c.banner ? el('div.banner', { style: `background-image:url("${c.banner}")` }) : null,
+        c.banner ? el('div.banner', { style: `background-image:url("${encodeURI(c.banner)}")` })
+          : '',
         el('div.channel-header', {},
           avatar(c.avatar, 120, 'big'),
           el('div.channel-meta', {},
@@ -660,6 +823,100 @@ export function channelPage(ctx, route) {
     this.destroyed = true;
     destroy.call(this);
   };
+  return page;
+}
+
+/* -------------------------------------------------------------------------------------------
+ * Lista de reproducción
+ * ----------------------------------------------------------------------------------------- */
+export function playlistPage(ctx, route) {
+  const page = basePage('Lista');
+  page.iconHtml = icons.library;
+  const { root } = page;
+  const load = () => {
+    root.replaceChildren(spinner());
+    np.playlist(route.id).then((p) => {
+      if (page.destroyed) {
+        return;
+      }
+      page.title = p.title || 'Lista';
+      ctx.changed();
+      const videos = p.items.filter((v) => v.kind === 'video');
+      openLists.set(route.id, videos);
+      const list = el('div.result-list', {}, videos.map((v) => videoCard(v, 'row', route.id)));
+      root.replaceChildren(
+        el('h1.page-title', { text: page.title }),
+        el('div.card-meta', { text: [p.channel, p.count].filter(Boolean).join(' • ') }),
+        el('div.channel-actions.list-actions', {}, videos.length ? el('a.btn', { href: '#',
+          text: 'Reproducir todo', 'data-route': routeAttr({ type: 'watch', id: videos[0].id,
+            list: route.id }) }) : null),
+        list);
+      if (!videos.length) {
+        list.append(el('div.empty', { text: 'Esta lista está vacía o es privada.' }));
+      }
+      page.cleanups.push(infiniteList(list, p.more, async (t) => {
+        const res = await np.playlistMore(t);
+        videos.push(...res.items.filter((v) => v.kind === 'video'));
+        return res;
+      }, 'row', route.id));
+    }).catch((e) => root.replaceChildren(errorBox(`No se pudo abrir la lista: ${e.message}`,
+      load)));
+  };
+  load();
+  const destroy = page.destroy;
+  page.destroy = function d() {
+    this.destroyed = true;
+    destroy.call(this);
+  };
+  return page;
+}
+
+/* -------------------------------------------------------------------------------------------
+ * Ajustes
+ * ----------------------------------------------------------------------------------------- */
+export function settingsPage(ctx) {
+  const page = basePage('Ajustes');
+  page.iconHtml = icons.gear;
+  const toggle = (key, title, text) => el('label.setting', {},
+    el('div', {}, el('div.setting-title', { text: title }), el('div.card-meta', { text })),
+    el('input', { type: 'checkbox', checked: ctx.settings[key] || null,
+      onchange: (e) => ctx.setSetting(key, e.target.checked) }));
+  const choice = (key, title, text, options) => {
+    const select = el('select', { onchange: (e) => ctx.setSetting(key, options[
+      e.target.selectedIndex][0]) }, options.map(([, label]) => el('option', { text: label })));
+    select.selectedIndex = Math.max(0, options.findIndex(([v]) => v === ctx.settings[key]));
+    return el('label.setting', {}, el('div', {}, el('div.setting-title', { text: title }),
+      el('div.card-meta', { text })), select);
+  };
+  const version = el('div.card-meta', { text: '…' });
+  const update = el('div');
+  page.root.classList.add('settings');
+  page.root.append(
+    el('h1.page-title', { text: 'Ajustes' }),
+    choice('theme', 'Tema', 'Colores de la app', [['dark', 'Oscuro'], ['light', 'Claro'],
+      ['system', 'Igual que Windows']]),
+    choice('maxHeight', 'Calidad automática', 'Lo máximo que elige sola; en el video puedes '
+      + 'elegir más', [[0, 'Sin límite'], [1080, '1080p'], [720, '720p'], [480, '480p']]),
+    toggle('autoplayNext', 'Reproducción automática', 'Al terminar un video, sigue con otro'),
+    toggle('sponsorblock', 'SponsorBlock', 'Salta patrocinios, intros y recordatorios (datos '
+      + 'de la comunidad). No se envía qué video ves'),
+    toggle('dislikes', 'Mostrar "no me gusta"', 'Número estimado. Envía el id del video a '
+      + 'Return YouTube Dislike'),
+    toggle('updates', 'Avisar de versiones nuevas', 'Revisa GitHub al abrir la app'),
+    el('div.setting', {}, el('div', {}, el('div.setting-title', { text: 'Versión' }), version),
+      update));
+  np.version().then((v) => { version.textContent = v; });
+  const check = async () => {
+    try {
+      const n = await np.newerVersion();
+      update.replaceChildren(n ? el('button.btn', { text: `Descargar la #${n.build}`,
+        onclick: () => np.openExternal(n.url) }) : el('span.card-meta', {
+        text: 'Tienes la más reciente' }));
+    } catch {
+      toast('No se pudo revisar si hay una versión nueva');
+    }
+  };
+  update.append(el('button.btn.ghost', { text: 'Buscar actualización', onclick: check }));
   return page;
 }
 
@@ -745,6 +1002,14 @@ export function libraryPage(ctx) {
           } }))))
           : el('p.empty', { text: 'Aún no tienes suscripciones. En NewPipe del celular: '
             + 'Suscripciones → ⋮ → Exportar a… → archivo, y luego impórtalo aquí.' })),
+      ...[['later', 'Ver más tarde'], ['liked', 'Me gusta']].map(([name, title]) => {
+        const videos = store.list(name);
+        openLists.set(`own:${name}`, videos);
+        return el('section', {},
+          el('h2.section-title', { text: `${title} (${videos.length})` }),
+          videos.length ? el('div.grid', {}, videos.map((v) => videoCard(v, 'grid',
+            `own:${name}`))) : el('p.empty', { text: 'Todavía no hay videos aquí.' }));
+      }),
       el('section', {},
         el('div.section-head', {},
           el('h2.section-title', { text: 'Historial' }),
@@ -767,6 +1032,7 @@ export function libraryPage(ctx) {
           text: v }))))));
   };
   render();
+  page.onShow = render; // pudo cambiar en otra pestaña
   return page;
 }
 
@@ -778,6 +1044,10 @@ export function pageFor(ctx, route) {
       return watchPage(ctx, route);
     case 'channel':
       return channelPage(ctx, route);
+    case 'playlist':
+      return playlistPage(ctx, route);
+    case 'settings':
+      return settingsPage(ctx);
     case 'library':
       return libraryPage(ctx);
     default:

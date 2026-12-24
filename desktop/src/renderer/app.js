@@ -11,14 +11,28 @@ const $ = (id) => document.getElementById(id);
  * Ajustes
  * ----------------------------------------------------------------------------------------- */
 const settings = (() => {
-  let values = { autoplayNext: true };
+  let values = { autoplayNext: true, sponsorblock: true, dislikes: true, updates: true,
+    theme: 'dark', maxHeight: 0 };
   try {
     values = { ...values, ...JSON.parse(localStorage.getItem('npr.settings') || '{}') };
   } catch {
     // valores por defecto
   }
-  return { values, save: (v) => localStorage.setItem('npr.settings', JSON.stringify(v)) };
+  return { values, save: (v) => {
+    localStorage.setItem('npr.settings', JSON.stringify(v));
+    applyTheme();
+  } };
 })();
+
+const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const { theme } = settings.values;
+  const light = theme === 'light' || (theme === 'system' && systemLight.matches);
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  np.theme(light).catch(() => {});
+}
+systemLight.addEventListener('change', applyTheme);
+applyTheme();
 
 /* -------------------------------------------------------------------------------------------
  * Íconos de la barra
@@ -29,6 +43,7 @@ $('forward').innerHTML = icons.forward;
 $('reload').innerHTML = icons.reload;
 $('searchbtn').innerHTML = icons.search;
 $('library').innerHTML = icons.library;
+$('settings').innerHTML = icons.gear;
 $('logo').querySelector('.logo-mark').innerHTML = icons.play;
 if (np.platform !== 'win32') {
   document.body.classList.add('not-windows');
@@ -41,6 +56,7 @@ let saveTimer = null;
 const tabs = new TabManager({
   strip: $('tabs'),
   pages: $('pages'),
+  showMenu: (x, y, items) => showMenu(x, y, items),
   settings,
   onActiveChanged: (tab) => {
     $('back').disabled = !tab.canBack;
@@ -174,6 +190,9 @@ document.addEventListener('contextmenu', (e) => {
   if (video) {
     try {
       const v = JSON.parse(video.dataset.video);
+      items.push(null, [store.inList('later', v.id) ? 'Quitar de Ver más tarde'
+        : 'Guardar en Ver más tarde', () => toast(store.toggleInList('later', v)
+        ? 'Guardado en Ver más tarde' : 'Quitado de Ver más tarde')]);
       if (v.channelId) {
         items.push(null, [`Ir al canal${v.channel ? `: ${v.channel}` : ''}`,
           () => tabs.open({ type: 'channel', id: v.channelId })]);
@@ -226,6 +245,7 @@ $('logo').addEventListener('auxclick', (e) => {
     openFromEvent({ type: 'home' }, e);
   }
 });
+$('settings').onclick = (e) => openFromEvent({ type: 'settings' }, e);
 $('library').onclick = (e) => openFromEvent({ type: 'library' }, e);
 document.querySelector('#tabstrip .drag-fill').addEventListener('dblclick', () => {
   tabs.add({ type: 'home' });
@@ -250,6 +270,10 @@ async function handleUrl(url, e = {}) {
     }
     if (target && target.type === 'channel') {
       openFromEvent({ type: 'channel', id: target.id }, e);
+      return true;
+    }
+    if (target && target.type === 'playlist') {
+      openFromEvent({ type: 'playlist', id: target.id }, e);
       return true;
     }
     if (target && target.type === 'search') {
@@ -355,7 +379,10 @@ document.addEventListener('keydown', (e) => {
   const tab = tabs.active;
   const key = e.key.toLowerCase();
 
-  if (ctrl && key === 't') {
+  if (ctrl && e.shiftKey && key === 't') {
+    e.preventDefault();
+    tabs.reopenClosed();
+  } else if (ctrl && key === 't') {
     e.preventDefault();
     tabs.add({ type: 'home' });
     input.focus();
@@ -364,9 +391,6 @@ document.addEventListener('keydown', (e) => {
     if (tab) {
       tabs.close(tab);
     }
-  } else if (ctrl && e.shiftKey && key === 't') {
-    e.preventDefault();
-    tabs.reopenClosed();
   } else if (ctrl && e.key === 'Tab') {
     e.preventDefault();
     tabs.cycle(e.shiftKey ? -1 : 1);
@@ -403,7 +427,9 @@ document.addEventListener('keydown', (e) => {
       arrowleft: () => p.seekBy(-5), arrowright: () => p.seekBy(5),
       f: () => p.toggleFullscreen(), m: () => p.toggleMute(),
     };
-    if (actions[key]) {
+    // la barra espaciadora sobre un botón enfocado con el teclado pulsa ese botón
+    const onButton = key === ' ' && e.target.matches('button:focus-visible, a:focus-visible');
+    if (actions[key] && !onButton) {
       e.preventDefault();
       actions[key]();
     }
@@ -424,3 +450,11 @@ document.addEventListener('mouseup', (e) => {
 np.onOpenLink((url) => handleUrl(url, { shiftKey: true }));
 
 restore();
+
+if (settings.values.updates) {
+  np.newerVersion().then((n) => {
+    if (n) {
+      toast(`Hay una versión nueva (#${n.build}). Está en Ajustes.`, 6000);
+    }
+  }).catch(() => {});
+}

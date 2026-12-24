@@ -111,6 +111,10 @@ export async function createPlayer(host, source, options = {}) {
     const player = new shaka.Player();
     await player.attach(video);
     player.configure(PLAYER_CONFIG);
+    if (options.maxHeight) {
+      // límite para la calidad automática; a mano se puede elegir más
+      player.configure('abr.restrictions.maxHeight', options.maxHeight);
+    }
     const ui = new shaka.ui.Overlay(player, wrap, video);
     ui.configure(UI_CONFIG);
     handle.player = player;
@@ -130,8 +134,16 @@ export async function createPlayer(host, source, options = {}) {
       }
     }
     if (!handle.format) {
+      await handle.destroy();
       throw new Error(`El reproductor no pudo abrir el video (${errors.join(', ')})`);
     }
+    // un corte a mitad del video (YouTube deja de entregar el archivo)
+    player.addEventListener('error', (e) => {
+      if (e.detail && e.detail.severity === shaka.util.Error.Severity.CRITICAL
+        && options.onFail && !handle.destroyed) {
+        options.onFail(e.detail);
+      }
+    });
     handle.addCaptions = async (list) => {
       for (const c of list || []) {
         try {

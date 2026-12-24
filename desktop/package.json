@@ -10,16 +10,16 @@
   "scripts": {
     "start": "electron .",
     "mock": "cross-env NPR_MOCK=1 electron .",
-    "check": "node scripts/check.mjs",
+    "check": "node scripts/check.mjs && node --test \"test/*.test.mjs\"",
     "dist": "electron-builder --win --publish never"
   },
   "dependencies": {
-    "shaka-player": "5.3.7",
+    "shaka-player": "5.4.0",
     "youtubei.js": "18.3.0"
   },
   "devDependencies": {
     "cross-env": "10.1.0",
-    "electron": "45.6.1",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0"
   },
   "build": {

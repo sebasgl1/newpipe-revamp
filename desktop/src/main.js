@@ -6,9 +6,10 @@ import { app, BrowserWindow, ipcMain, protocol, net, session, shell, Menu, clipb
   from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import { Readable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as yt from './youtube.js';
+import * as extras from './extras.js';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = process.env.NPR_MOCK === '1';
@@ -184,11 +185,30 @@ function registerApi() {
   handle('suggestions', (query) => api.suggestions(query));
   handle('home', () => api.home());
   handle('video', (id) => api.video(id));
-  handle('playback', (id) => api.playback(id));
+  handle('playback', (id, skip) => api.playback(id, skip));
   handle('comments', (id, token) => api.comments(id, token));
   handle('channel', (id) => api.channel(id));
   handle('channel-more', (token) => api.channelMore(token));
   handle('channel-latest', (id) => api.channelLatest(id));
+  handle('playlist', (id) => api.playlist(id));
+  handle('playlist-more', (token) => api.playlistMore(token));
+  const ex = MOCK ? api : extras;
+  handle('segments', (id) => ex.segments(id));
+  handle('dislikes', (id) => ex.dislikes(id));
+  handle('newer-version', () => ex.newerVersion(app.getVersion()));
+  handle('version', () => app.getVersion());
+  handle('download', (id, kind) => download(api, id, kind));
+  handle('show-file', (file) => {
+    if (downloaded.has(file)) {
+      shell.showItemInFolder(file); // solo archivos que esta app descargó
+    }
+  });
+  handle('theme', (light) => {
+    if (win && process.platform === 'win32') {
+      win.setTitleBarOverlay({ color: light ? '#e9e9e9' : '#050505',
+        symbolColor: light ? '#0f0f0f' : '#f1f1f1', height: 40 });
+    }
+  });
   handle('resolve', (url) => api.resolve(url));
   handle('copy', (text) => clipboard.writeText(String(text)));
   handle('open-external', (url) => {
@@ -196,6 +216,50 @@ function registerApi() {
       shell.openExternal(url);
     }
   });
+}
+
+/* Guarda un video (o su audio) en la carpeta Descargas y avisa cuánto va. */
+const downloaded = new Set();
+async function download(api, id, kind) {
+  const { title, size, stream } = await api.openDownload(id, kind);
+  // Windows no deja usar estos caracteres en los nombres, ni un punto al final
+  // eslint-disable-next-line no-control-regex
+  const base = title.replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .slice(0, 120).replace(/[. ]+$/, '') || String(id);
+  const ext = kind === 'audio' ? 'm4a' : 'mp4';
+  const dir = app.getPath('downloads');
+  let file = path.join(dir, `${base}.${ext}`);
+  for (let n = 2; fs.existsSync(file); n++) {
+    file = path.join(dir, `${base} (${n}).${ext}`);
+  }
+  const part = `${file}.part`;
+  let done = 0;
+  let last = 0;
+  const count = new TransformStream({
+    transform(chunk, ctl) {
+      done += chunk.length;
+      if (size && win && Date.now() - last > 500) {
+        last = Date.now();
+        win.setProgressBar(Math.min(1, done / size));
+        win.webContents.send('download-progress', { id, percent: Math.round((100 * done)
+          / size) });
+      }
+      ctl.enqueue(chunk);
+    },
+  });
+  try {
+    await stream.pipeThrough(count).pipeTo(Writable.toWeb(fs.createWriteStream(part)));
+    await fs.promises.rename(part, file);
+  } catch (e) {
+    await fs.promises.rm(part, { force: true });
+    throw e;
+  } finally {
+    if (win) {
+      win.setProgressBar(-1);
+    }
+  }
+  downloaded.add(file);
+  return { file, name: path.basename(file) };
 }
 
 let mockModule = null;

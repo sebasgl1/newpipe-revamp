@@ -4,6 +4,7 @@
 import vm from 'node:vm';
 import path from 'node:path';
 import { app } from 'electron';
+import { parseRss } from './extras.js';
 import { Innertube, Platform, UniversalCache, Constants } from 'youtubei.js';
 
 // youtubei.js necesita ejecutar un trozo del reproductor de YouTube para descifrar los
@@ -410,19 +411,23 @@ const PLAYBACK_CLIENTS = ['ANDROID_VR', 'TV', 'IOS', 'WEB_EMBEDDED', 'MWEB', 'WE
 const USER_AGENTS = new Map();
 for (const c of Object.values(Constants.CLIENTS || {})) {
   if (c && c.NAME && c.USER_AGENT) {
-    USER_AGENTS.set(c.NAME, c.USER_AGENT);
+    USER_AGENTS.set(c.NAME.toUpperCase(), c.USER_AGENT); // en los enlaces va "IOS", no "iOS"
   }
 }
 
 /* El navegador o la app que corresponde a un enlace de video (parámetro c=). */
 export function userAgentFor(clientName) {
-  return (clientName && USER_AGENTS.get(clientName)) || null;
+  return (clientName && USER_AGENTS.get(clientName.toUpperCase())) || null;
 }
 
-export async function playback(id) {
+/* `skip`: formas que ya fallaron al reproducir, para probar con la siguiente. */
+export async function playback(id, skip = []) {
   const yt = await client();
   const errors = [];
   for (const name of PLAYBACK_CLIENTS) {
+    if (skip.includes(name)) {
+      continue;
+    }
     try {
       const info = await yt.getBasicInfo(String(id), { client: name });
       const status = info.playability_status || {};
@@ -561,6 +566,16 @@ export async function channelMore(token) {
 
 /* Los videos más nuevos de un canal (para el inicio con suscripciones). */
 export async function channelLatest(id) {
+  try {
+    const res = await fetch('https://www.youtube.com/feeds/videos.xml?channel_id='
+      + encodeURIComponent(id), { signal: AbortSignal.timeout(15000) });
+    const items = res.ok ? parseRss(await res.text(), id) : [];
+    if (items.length) {
+      return items.slice(0, 12);
+    }
+  } catch {
+    // sin RSS: se abre el canal
+  }
   const data = await channel(id);
   return data.items.filter((v) => v.kind === 'video').slice(0, 12).map((v) => ({
     ...v,
@@ -587,6 +602,9 @@ export async function resolve(url) {
   if (host !== 'youtube.com') {
     return null;
   }
+  if (u.pathname === '/playlist' && u.searchParams.get('list')) {
+    return { type: 'playlist', id: u.searchParams.get('list') };
+  }
   if (u.searchParams.get('v')) {
     return { type: 'watch', id: u.searchParams.get('v'), t: u.searchParams.get('t') };
   }
@@ -610,3 +628,48 @@ export async function resolve(url) {
   return null;
 }
 
+
+/* -------------------------------------------------------------------------------------------
+ * Listas de reproducción
+ * ----------------------------------------------------------------------------------------- */
+export async function playlist(id) {
+  const yt = await client();
+  const p = await yt.getPlaylist(String(id));
+  const i = p.info || {};
+  return {
+    id: String(id),
+    title: txt(i.title),
+    channel: author(i.author).name,
+    channelId: author(i.author).id,
+    count: txt(i.total_items),
+    thumb: bestThumb(i.thumbnails, 480),
+    items: collect(p.items),
+    more: keep(p),
+  };
+}
+
+export async function playlistMore(token) {
+  const next = await take(token).getContinuation();
+  return { items: collect(next.items || next), more: keep(next) };
+}
+
+/* -------------------------------------------------------------------------------------------
+ * Descargas: un solo archivo de video con audio, o solo el audio
+ * ----------------------------------------------------------------------------------------- */
+export async function openDownload(id, kind) {
+  const yt = await client();
+  const errors = [];
+  for (const name of PLAYBACK_CLIENTS) {
+    try {
+      const info = await yt.getBasicInfo(String(id), { client: name });
+      const options = { type: kind === 'audio' ? 'audio' : 'video+audio', quality: 'best',
+        format: 'mp4', client: name };
+      const format = info.chooseFormat(options);
+      return { title: info.basic_info?.title || String(id), size: format.content_length || 0,
+        stream: await info.download(options) };
+    } catch (e) {
+      errors.push(`${name}: ${e.message}`);
+    }
+  }
+  throw new Error(`No se pudo descargar.\n${errors.join('\n')}`);
+}

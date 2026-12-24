@@ -38,6 +38,8 @@ export async function search(query) {
   return { items: [
     { kind: 'channel', id: 'UCmock1', title: `Canal de ${query}`, thumb: svgThumb('C', 2, 176, 176),
       subscribers: '1,2 M de suscriptores', handle: '@ejemplo', description: 'Un canal.' },
+    { kind: 'playlist', id: 'PLmock', title: 'Lista de ejemplo', thumb: svgThumb('L', 3),
+      count: '12', channel: 'Canal 1' },
     ...videos('busq', 12),
   ], more: 1 };
 }
@@ -78,8 +80,13 @@ export async function video(id) {
   };
 }
 
-export async function playback() {
+export async function playback(id, skip = []) {
   await wait(300);
+  if (id.startsWith('rel') && !skip.length) {
+    // un primer intento que falla, para probar el cambio de método
+    return { client: 'ROTO', dash: null, hls: null, progressive: 'app://ui/mock/nada.mp4',
+      live: false };
+  }
   return { client: 'MOCK', dash: null, hls: null, progressive: 'app://ui/mock/sample.mp4',
     live: false };
 }
@@ -117,4 +124,31 @@ export async function channelLatest(id) {
 export async function resolve(url) {
   const m = String(url).match(/v=([\w-]{11})/);
   return m ? { type: 'watch', id: m[1] } : null;
+}
+
+export async function playlist(id) {
+  return { id, title: 'Lista de ejemplo', channel: 'Canal 1', channelId: 'UCmock1',
+    count: '12 videos', thumb: svgThumb('Lista', 3), items: videos('lista', 12), more: null };
+}
+
+export async function playlistMore() {
+  return { items: [], more: null };
+}
+
+export async function segments() {
+  return [{ start: 4, end: 9, category: 'sponsor' }];
+}
+
+export async function dislikes() {
+  return 321;
+}
+
+export async function newerVersion() {
+  return { build: 99, url: 'https://github.com/sebasgl1/newpipe-revamp/releases' };
+}
+
+export async function openDownload(id, kind) {
+  const data = new Uint8Array(200000);
+  return { title: `Prueba: ${id}? <${kind}>`, size: data.length,
+    stream: new Blob([data]).stream() };
 }
