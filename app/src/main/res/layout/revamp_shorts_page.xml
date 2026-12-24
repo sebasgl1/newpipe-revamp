@@ -69,7 +69,7 @@
                 android:id="@+id/revamp_short_like_icon"
                 android:layout_width="30dp"
                 android:layout_height="30dp"
-                android:importantForAccessibility="no"
+                android:contentDescription="@string/revamp_like"
                 android:src="@drawable/ic_thumb_up"
                 app:tint="@color/white" />
 

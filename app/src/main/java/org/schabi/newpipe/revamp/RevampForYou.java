@@ -67,7 +67,7 @@ public final class RevampForYou {
 
     private final LinkedList<Task> tasks = new LinkedList<>();
     /** Videos (keys from {@link RevampNotInterested#videoKey}) not to recommend again. */
-    private final Set<String> skip = new HashSet<>();
+    private final Set<String> skip = Collections.synchronizedSet(new HashSet<>());
     private volatile boolean prepared;
     private int serviceId;
 
@@ -90,10 +90,11 @@ public final class RevampForYou {
 
     /**
      * Forgets a video right away (after "No me interesa"), so the next batch does not bring it.
+     * Called by the UI: it must not wait for a batch being downloaded.
      *
      * @param url the video's url
      */
-    public synchronized void skip(@NonNull final String url) {
+    public void skip(@NonNull final String url) {
         skip.add(RevampNotInterested.videoKey(url));
     }
 

@@ -23,6 +23,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageButton;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -76,6 +77,12 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
     private View loading;
     private View controls;
     private ImageButton playButton;
+    private View rewindButton;
+    private View forwardButton;
+    private View nextButton;
+    private ProgressBar progress;
+    /* the video track was turned off with the screen */
+    private boolean videoOff;
     @Nullable
     private ValueAnimator snapAnimator;
 
@@ -156,6 +163,11 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         loading = root.findViewById(R.id.revampFloatingLoading);
         controls = root.findViewById(R.id.revampFloatingControls);
         playButton = root.findViewById(R.id.revampFloatingPlay);
+        rewindButton = root.findViewById(R.id.revampFloatingRewind);
+        forwardButton = root.findViewById(R.id.revampFloatingForward);
+        nextButton = root.findViewById(R.id.revampFloatingNext);
+        progress = root.findViewById(R.id.revampFloatingProgress);
+        root.setContentDescription(context.getString(R.string.revamp_floating_window));
 
         root.findViewById(R.id.revampFloatingClose).setOnClickListener(v -> close());
         root.findViewById(R.id.revampFloatingExpand).setOnClickListener(v -> openInApp());
@@ -164,6 +176,18 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
             showControls();
         });
         root.findViewById(R.id.revampFloatingOpacity).setOnClickListener(v -> nextOpacity());
+        rewindButton.setOnClickListener(v -> {
+            player.fastRewind();
+            showControls();
+        });
+        forwardButton.setOnClickListener(v -> {
+            player.fastForward();
+            showControls();
+        });
+        nextButton.setOnClickListener(v -> {
+            player.playNext();
+            showControls();
+        });
 
         // rounded corners, like Android's picture-in-picture window
         final float radius = DeviceUtils.dpToPx(12, context);
@@ -179,7 +203,9 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         // compat attributes do not apply)
         final ColorStateList white = ColorStateList.valueOf(Color.WHITE);
         for (final int id : new int[]{R.id.revampFloatingClose, R.id.revampFloatingExpand,
-                R.id.revampFloatingPlay, R.id.revampFloatingOpacity}) {
+                R.id.revampFloatingPlay, R.id.revampFloatingOpacity,
+                R.id.revampFloatingRewind, R.id.revampFloatingForward,
+                R.id.revampFloatingNext}) {
             ImageViewCompat.setImageTintList(root.findViewById(id), white);
         }
 
@@ -334,6 +360,16 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         showControlsKept(); // replay button
     }
 
+    @Override
+    public void onUpdateProgress(final int currentProgress, final int duration,
+                                 final int bufferPercent) {
+        super.onUpdateProgress(currentProgress, duration, bufferPercent);
+        if (progress != null && duration > 0) {
+            progress.setProgress((int) (1000L * currentProgress / duration));
+            progress.setSecondaryProgress(10 * bufferPercent);
+        }
+    }
+
     private void updatePlayButton() {
         if (playButton == null) {
             return;
@@ -365,10 +401,13 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
             // no video while the screen is off: saves data and battery
             if (player.isPlaying() || player.isLoading()) {
+                videoOff = true;
                 player.useVideoAndSubtitles(false);
             }
         } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
-            if (player.isPlaying() || player.isLoading()) {
+            // also if it was paused meanwhile: else it would go on without picture
+            if (videoOff || player.isPlaying() || player.isLoading()) {
+                videoOff = false;
                 player.useVideoAndSubtitles(true);
             }
         }
@@ -427,13 +466,23 @@ public final class RevampFloatingUi extends PlayerUi implements RevampFloatingVi
         }
         handler.removeCallbacks(hideControls);
         updatePlayButton();
+        // the side buttons only when they fit
+        final boolean roomy = params != null
+                && params.width >= DeviceUtils.dpToPx(200, context);
+        rewindButton.setVisibility(roomy ? View.VISIBLE : View.GONE);
+        forwardButton.setVisibility(roomy ? View.VISIBLE : View.GONE);
+        final PlayQueue queue = player.getPlayQueue();
+        nextButton.setVisibility(queue != null && queue.getIndex() < queue.size() - 1
+                ? View.VISIBLE : View.GONE);
         controls.setVisibility(View.VISIBLE);
+        progress.setVisibility(player.isLive() ? View.GONE : View.VISIBLE);
     }
 
     private void hideControlsNow() {
         handler.removeCallbacks(hideControls);
         if (controls != null) {
             controls.setVisibility(View.GONE);
+            progress.setVisibility(View.GONE);
         }
     }
 

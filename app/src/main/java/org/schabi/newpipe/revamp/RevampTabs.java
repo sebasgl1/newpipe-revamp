@@ -1,6 +1,7 @@
 package org.schabi.newpipe.revamp;
 
 import android.content.Context;
+import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
@@ -29,6 +30,16 @@ public final class RevampTabs {
             return context.getString(R.string.revamp_tab_shorts);
         }
         return tab.getTabName(context);
+    }
+
+    /**
+     * Narrows the letters of a long name ("Suscripciones") so it is not cut in the bar.
+     *
+     * @param label the view showing the name of a tab
+     */
+    public static void fit(@NonNull final TextView label) {
+        final int length = label.getText().length();
+        label.setTextScaleX(length > 11 ? 0.8f : length > 9 ? 0.9f : 1f);
     }
 
     @DrawableRes

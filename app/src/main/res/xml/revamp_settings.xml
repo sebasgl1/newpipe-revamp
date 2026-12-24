@@ -25,6 +25,12 @@
             android:title="@string/revamp_dearrow_title"
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />
+
+        <Preference
+            android:key="@string/revamp_hidden_key"
+            android:title="@string/revamp_hidden_title"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
     </PreferenceCategory>
 
     <PreferenceCategory

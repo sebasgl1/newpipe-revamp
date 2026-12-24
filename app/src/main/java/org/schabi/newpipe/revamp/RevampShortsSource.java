@@ -84,6 +84,8 @@ public final class RevampShortsSource {
     @Nullable
     private Page hashtagNextPage;
     private int cursor;
+    /** Asked by the UI; done by the next batch, which owns the lock while it downloads. */
+    private volatile boolean resetAsked;
     /*
      * Read without locking by hasMore(), which the UI calls: the lock may be held for a few
      * seconds while channels are downloaded.
@@ -93,8 +95,8 @@ public final class RevampShortsSource {
     private volatile int expansions;
 
     /** The last feed shown, so a Shorts tab created again starts where it was. */
-    private List<StreamInfoItem> lastFeed = Collections.emptyList();
-    private int lastPos;
+    private volatile List<StreamInfoItem> lastFeed = Collections.emptyList();
+    private volatile int lastPos;
 
     private RevampShortsSource() { }
 
@@ -102,8 +104,16 @@ public final class RevampShortsSource {
         return INSTANCE;
     }
 
-    /** Starts over (first load / refresh). */
-    public synchronized void reset() {
+    /** Starts over (first load / refresh). Never blocks. */
+    public void reset() {
+        resetAsked = true;
+        lastFeed = Collections.emptyList();
+        lastPos = 0;
+    }
+
+    /* Called with the lock held. */
+    private void resetNow() {
+        resetAsked = false;
         channels.clear();
         usedChannels.clear();
         seen.clear();
@@ -114,8 +124,6 @@ public final class RevampShortsSource {
         prepared = false;
         exhausted = false;
         expansions = 0;
-        lastFeed = Collections.emptyList();
-        lastPos = 0;
     }
 
     /**
@@ -124,27 +132,27 @@ public final class RevampShortsSource {
      * @return false once no more channels can be found
      */
     public boolean hasMore() {
-        return !prepared || !exhausted || expansions < MAX_EXPANSIONS;
+        return resetAsked || !prepared || !exhausted || expansions < MAX_EXPANSIONS;
     }
 
     /**
-     * Remembers what the Shorts tab shows.
+     * Remembers what the Shorts tab shows. Never blocks.
      *
      * @param feed     the Shorts in the tab
      * @param position the one on screen
      */
-    public synchronized void remember(@NonNull final List<StreamInfoItem> feed,
+    public void remember(@NonNull final List<StreamInfoItem> feed,
                                       final int position) {
         lastFeed = new ArrayList<>(feed);
         lastPos = position;
     }
 
     @NonNull
-    public synchronized List<StreamInfoItem> lastFeed() {
+    public List<StreamInfoItem> lastFeed() {
         return new ArrayList<>(lastFeed);
     }
 
-    public synchronized int lastPosition() {
+    public int lastPosition() {
         return lastPos;
     }
 
@@ -159,6 +167,9 @@ public final class RevampShortsSource {
             for (int round = 0; round < MAX_ROUNDS && out.size() < MIN_BATCH_SHORTS; round++) {
                 final List<Channel> batch;
                 synchronized (this) {
+                    if (resetAsked) {
+                        resetNow();
+                    }
                     if (!prepared) {
                         prepareChannels(app);
                     }

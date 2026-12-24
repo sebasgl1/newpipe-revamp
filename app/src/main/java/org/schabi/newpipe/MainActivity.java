@@ -526,6 +526,15 @@ public class MainActivity extends AppCompatActivity {
         Localization.initPrettyTime(Localization.resolvePrettyTime());
         super.onResume();
         revampOpeningActivity = false;
+        if (revampFloatedOnLeave) {
+            // the floating window was only for while the app was closed: back to the page
+            revampFloatedOnLeave = false;
+            final Fragment page = getSupportFragmentManager()
+                    .findFragmentById(R.id.fragment_player_holder);
+            if (page instanceof VideoDetailFragment) {
+                ((VideoDetailFragment) page).revampReturnFromFloating();
+            }
+        }
 
         // Close drawer on return, and don't show animation,
         // so it looks like the drawer isn't open when the user returns to MainActivity
@@ -608,6 +617,8 @@ public class MainActivity extends AppCompatActivity {
 
     /** Set when the app itself opens another screen (settings, share…): no PiP then. */
     private boolean revampOpeningActivity;
+    /** The floating window was opened by leaving the app (not with its button). */
+    private boolean revampFloatedOnLeave;
 
     @SuppressWarnings("deprecation")
     @Override
@@ -638,6 +649,7 @@ public class MainActivity extends AppCompatActivity {
         if (floating && android.provider.Settings.canDrawOverlays(this)
                 && player instanceof VideoDetailFragment
                 && ((VideoDetailFragment) player).revampSwitchToFloating()) {
+            revampFloatedOnLeave = true;
             return;
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O

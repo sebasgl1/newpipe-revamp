@@ -65,6 +65,16 @@ public final class RevampShortsHistory {
     }
 
     /**
+     * Forgets all of them (the watch history was cleared).
+     *
+     * @param context any context
+     */
+    public static synchronized void clear(@NonNull final Context context) {
+        ids = null;
+        prefs(context).edit().remove(KEY).apply();
+    }
+
+    /**
      * Whether a video was watched as a Short.
      *
      * @param context any context

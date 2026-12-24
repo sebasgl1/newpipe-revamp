@@ -1,36 +1,25 @@
 package org.schabi.newpipe.util
 
-import android.content.pm.PackageManager
-import androidx.core.content.pm.PackageInfoCompat
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import org.schabi.newpipe.App
-import org.schabi.newpipe.error.ErrorInfo
-import org.schabi.newpipe.error.ErrorUtil.Companion.createNotification
-import org.schabi.newpipe.error.UserAction
+import org.schabi.newpipe.BuildConfig
 
 object ReleaseVersionUtil {
-    // Public key of the certificate that is used in NewPipe release versions
-    private const val RELEASE_CERT_PUBLIC_KEY_SHA256 =
-        "cb84069bd68116bafae5ee4ee5b08a567aa6d898404e7cb12f9e756df5cf5cab"
+    /** NewPipe Revamp: number of this build ("…-revamp.25" = 25), or 0 if built by hand. */
+    val revampBuild: Int by lazy { buildOfVersion(BuildConfig.VERSION_NAME) }
 
-    @OptIn(ExperimentalStdlibApi::class)
-    val isReleaseApk by lazy {
-        @Suppress("NewApi")
-        val certificates = mapOf(
-            RELEASE_CERT_PUBLIC_KEY_SHA256.hexToByteArray() to PackageManager.CERT_INPUT_SHA256
-        )
-        val app = App.instance
-        try {
-            PackageInfoCompat.hasSignatures(app.packageManager, app.packageName, certificates, false)
-        } catch (e: PackageManager.NameNotFoundException) {
-            createNotification(
-                app,
-                ErrorInfo(e, UserAction.CHECK_FOR_NEW_APP_VERSION, "Could not find package info")
-            )
-            false
-        }
+    /** NewPipe Revamp: only the builds published in GitHub Releases look for updates. */
+    val isReleaseApk: Boolean
+        get() = revampBuild > 0
+
+    fun buildOfVersion(versionName: String): Int {
+        return versionName.substringAfter("-revamp.", "").toIntOrNull() ?: 0
+    }
+
+    /** The number of a release tag ("build-25" = 25), or null for any other tag. */
+    fun buildOfTag(tag: String?): Int? {
+        return tag?.takeIf { it.startsWith("build-") }?.removePrefix("build-")?.toIntOrNull()
     }
 
     fun isLastUpdateCheckExpired(expiry: Long): Boolean {

@@ -1,6 +1,6 @@
 # NewPipe Revamp
 
-**NewPipe** (v0.29.2) con la interfaz inspirada en la **app de YouTube**. Toda la funcionalidad de NewPipe se conserva: sin anuncios, sin cuenta, segundo plano, ventana flotante, descargas, suscripciones locales, historial y playlists.
+**NewPipe** (v0.29.3) con la interfaz inspirada en la **app de YouTube**. Toda la funcionalidad de NewPipe se conserva: sin anuncios, sin cuenta, segundo plano, ventana flotante, descargas, suscripciones locales, historial y playlists.
 
 ## Cambios de interfaz
 - Colores de YouTube: fondo `#0F0F0F` (oscuro) o blanco (claro), acento rojo `#FF0033`; barra superior del color del fondo en vez de roja.
@@ -23,11 +23,17 @@
 - **Return YouTube Dislike**: muestra el número estimado de "no me gusta".
 - **Me gusta local**: 👍 guarda el video en la playlist local "Videos que me gustan".
 
-Ambas integraciones se pueden apagar en Ajustes → Audio y video → NewPipe Revamp.
+- **DeArrow** (apagado de fábrica): títulos y miniaturas sin clickbait.
+- **Ventana flotante propia** con transparencia, al salir de la app o con su botón.
+- **Ver más tarde**, temporizador para dormir, modo ambiente, capítulos y descarga de un toque.
+
+Todo se puede ajustar en Ajustes → NewPipe Revamp.
 
 ## Descargar
-Cada push a `main` compila el APK en GitHub Actions y lo publica en la release **latest**:
-`https://github.com/sebasgl1/newpipe-revamp/releases/download/latest/NewPipe-Revamp.apk`
+- **Android:** el APK está en la [versión más reciente](https://github.com/sebasgl1/newpipe-revamp/releases/latest/download/NewPipe-Revamp.apk). La app también avisa cuando hay una versión nueva.
+- **Windows:** instalador y versión portable en las versiones [`desktop-N`](https://github.com/sebasgl1/newpipe-revamp/releases).
+
+Cada push a `main` compila en GitHub Actions y publica una versión nueva en Releases; las anteriores se conservan.
 
 Paquete `org.schabi.newpipe.revamp`: se instala al lado del NewPipe oficial.
 

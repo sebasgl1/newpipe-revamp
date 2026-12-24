@@ -119,7 +119,6 @@ import org.schabi.newpipe.player.ui.BackgroundPlayerUi;
 import org.schabi.newpipe.player.ui.MainPlayerUi;
 import org.schabi.newpipe.player.ui.PlayerUi;
 import org.schabi.newpipe.player.ui.PlayerUiList;
-import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.RevampFloatingUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
@@ -598,7 +597,6 @@ public final class Player implements PlaybackListener, Listener {
 
         switch (playerType) {
             case MAIN:
-                UIs.destroyAll(PopupPlayerUi.class);
                 UIs.destroyAll(RevampFloatingUi.class);
                 UIs.destroyAll(BackgroundPlayerUi.class);
                 UIs.addAndPrepare(new MainPlayerUi(this, binding));
@@ -610,7 +608,7 @@ public final class Player implements PlaybackListener, Listener {
                 UIs.addAndPrepare(new RevampFloatingUi(this));
                 break;
             case AUDIO:
-                UIs.destroyAll(VideoPlayerUi.class); // destroys both MainPlayerUi and PopupPlayerUi
+                UIs.destroyAll(VideoPlayerUi.class); // destroys MainPlayerUi
                 UIs.destroyAll(RevampFloatingUi.class);
                 UIs.addAndPrepare(new BackgroundPlayerUi(this));
                 break;
@@ -2392,7 +2390,7 @@ public final class Player implements PlaybackListener, Listener {
         return !exoPlayerIsNull() && simpleExoPlayer.isLoading();
     }
 
-    private boolean isLive() {
+    public boolean isLive() {
         try {
             return !exoPlayerIsNull() && simpleExoPlayer.isCurrentMediaItemDynamic();
         } catch (final IndexOutOfBoundsException e) {

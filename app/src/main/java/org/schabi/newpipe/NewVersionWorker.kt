@@ -16,6 +16,7 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.grack.nanojson.JsonObject
 import com.grack.nanojson.JsonParser
 import com.grack.nanojson.JsonParserException
 import java.io.IOException
@@ -34,14 +35,14 @@ class NewVersionWorker(
      *
      * @param versionName    Name of new version
      * @param apkLocationUrl Url with the new apk
-     * @param versionCode    Code of new version
+     * @param build          NewPipe Revamp: number of the newest published build
      */
     private fun compareAppVersionAndShowNotification(
         versionName: String,
         apkLocationUrl: String?,
-        versionCode: Int
+        build: Int
     ) {
-        if (BuildConfig.VERSION_CODE >= versionCode) {
+        if (ReleaseVersionUtil.revampBuild >= build) {
             if (inputData.getBoolean(IS_MANUAL, false)) {
                 // Show toast stating that the app is up-to-date if the update check was manual.
                 ContextCompat.getMainExecutor(applicationContext).execute {
@@ -126,14 +127,15 @@ class NewVersionWorker(
 
         // Parse the json from the response.
         try {
-            val newpipeVersionInfo = JsonParser.`object`()
-                .from(response.responseBody()).getObject("flavors")
-                .getObject("newpipe")
-
-            val versionName = newpipeVersionInfo.getString("version")
-            val versionCode = newpipeVersionInfo.getInt("version_code")
-            val apkLocationUrl = newpipeVersionInfo.getString("apk")
-            compareAppVersionAndShowNotification(versionName, apkLocationUrl, versionCode)
+            // NewPipe Revamp: every build is a GitHub release called "build-N"
+            val release = JsonParser.`object`().from(response.responseBody())
+            val build = ReleaseVersionUtil.buildOfTag(release.getString("tag_name")) ?: return
+            val apkLocationUrl = release.getArray("assets")
+                ?.filterIsInstance<JsonObject>()
+                ?.mapNotNull { it.getString("browser_download_url") }
+                ?.firstOrNull { it.endsWith(".apk") }
+                ?: return
+            compareAppVersionAndShowNotification("Revamp #$build", apkLocationUrl, build)
         } catch (e: JsonParserException) {
             // Most likely something is wrong in data received from NEWPIPE_API_URL.
             // Do not alarm user and fail silently.
@@ -159,7 +161,8 @@ class NewVersionWorker(
     companion object {
         private val DEBUG = MainActivity.DEBUG
         private val TAG = NewVersionWorker::class.java.simpleName
-        private const val NEWPIPE_API_URL = "https://newpipe.net/api/data.json"
+        private const val NEWPIPE_API_URL =
+            "https://api.github.com/repos/sebasgl1/newpipe-revamp/releases/latest"
         private const val IS_MANUAL = "isManual"
 
         /**
@@ -169,8 +172,7 @@ class NewVersionWorker(
          * <br></br>
          * Following conditions need to be met, before data is requested from the server:
          *
-         *  *  The app is signed with the correct signing key (by TeamNewPipe / schabi).
-         * If the signing key differs from the one used upstream, the update cannot be installed.
+         *  *  The app is a published build of NewPipe Revamp (made by GitHub Actions).
          *  * The user enabled searching for and notifying about updates in the settings.
          *  * The app did not recently check for updates.
          * We do not want to make unnecessary connections and DOS our servers.

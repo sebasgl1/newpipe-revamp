@@ -24,7 +24,7 @@
     <string name="revamp_sponsorblock_title">SponsorBlock</string>
     <string name="revamp_sponsorblock_summary">Salta patrocinios, intros, cierres y recordatorios de \"suscríbete\" (datos de la comunidad de sponsor.ajay.app)</string>
     <string name="revamp_dislikes_title">Mostrar \"no me gusta\"</string>
-    <string name="revamp_dislikes_summary">Número estimado de \"no me gusta\" desde Return YouTube Dislike</string>
+    <string name="revamp_dislikes_summary">Número estimado de \"no me gusta\". Envía el id del video que ves a Return YouTube Dislike</string>
     <string name="revamp_sponsor_skipped">Se saltó: %s</string>
     <string name="revamp_sb_sponsor">patrocinio</string>
     <string name="revamp_sb_selfpromo">autopromoción</string>
@@ -61,7 +61,7 @@
     <string name="revamp_settings_video">Videos</string>
     <string name="revamp_settings_sponsorblock">SponsorBlock</string>
     <string name="revamp_dearrow_title">Mejores títulos y miniaturas (DeArrow)</string>
-    <string name="revamp_dearrow_summary">Cambia los títulos y miniaturas engañosos por los que hizo la comunidad de DeArrow</string>
+    <string name="revamp_dearrow_summary">Cambia títulos y miniaturas engañosos por los de la comunidad de DeArrow. Sus miniaturas se piden con el id del video</string>
     <string name="revamp_ambient_title">Modo ambiente</string>
     <string name="revamp_ambient_summary">Un brillo suave con los colores del video alrededor del reproductor (tema oscuro)</string>
     <string name="revamp_sb_categories_title">Partes que se saltan</string>
@@ -97,4 +97,12 @@
     <string name="revamp_pip_mode_floating">Ventana flotante (con transparencia)</string>
     <string name="revamp_pip_mode_system">Imagen en imagen de Android</string>
     <string name="revamp_floating_open_app">Abrir en la app</string>
+    <string name="revamp_hidden_title">Ocultos en las recomendaciones</string>
+    <string name="revamp_hidden_summary">Canales: %1$d · Videos: %2$d</string>
+    <string name="revamp_hidden_dialog">Volver a recomendar</string>
+    <string name="revamp_hidden_videos">Todos los videos marcados \"No me interesa\"</string>
+    <string name="revamp_hidden_restore">Recomendar</string>
+    <string name="revamp_like">Me gusta</string>
+    <string name="revamp_floating_window">Ventana flotante. Toca para ver los controles</string>
+    <string name="revamp_floating_next">Siguiente video</string>
 </resources>

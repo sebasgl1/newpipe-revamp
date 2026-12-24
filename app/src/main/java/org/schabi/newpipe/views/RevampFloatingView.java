@@ -1,10 +1,12 @@
 package org.schabi.newpipe.views;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
@@ -97,6 +99,23 @@ public class RevampFloatingView extends FrameLayout {
         listener = newListener;
         state = IDLE;
         releaseTracker();
+    }
+
+    /* Screen readers do not send touches: they ask for a click. */
+    @Override
+    public void onInitializeAccessibilityNodeInfo(final AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+    }
+
+    @Override
+    public boolean performAccessibilityAction(final int action,
+                                              @Nullable final Bundle arguments) {
+        if (action == AccessibilityNodeInfo.ACTION_CLICK && listener != null) {
+            listener.onFloatingTap();
+            return true;
+        }
+        return super.performAccessibilityAction(action, arguments);
     }
 
     @Override

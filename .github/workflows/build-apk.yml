@@ -71,3 +71,26 @@ jobs:
           gh release create "$TAG" out/NewPipe-Revamp.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "NewPipe Revamp #${{ github.run_number }}" \
             --notes "Compilación automática del commit ${GITHUB_SHA::7} ($(date -u +%F))." --latest
+
+  # Pruebas automáticas de Revamp. Van aparte: si fallan se ve en rojo, pero no frenan el APK.
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Pruebas
+        run: >-
+          ./gradlew testDebugUnitTest --tests 'org.schabi.newpipe.revamp.*' --no-daemon
+          -x runCheckstyle -x runKtlint -x formatKtlint -x checkDependenciesOrder
+
+      - name: Estilo del código (solo avisa)
+        continue-on-error: true
+        run: ./gradlew runCheckstyle runKtlint --continue --no-daemon

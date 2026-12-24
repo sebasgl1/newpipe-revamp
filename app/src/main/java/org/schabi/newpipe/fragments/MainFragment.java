@@ -19,6 +19,7 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
@@ -262,6 +263,11 @@ public class MainFragment extends BaseFragment
                 // Revamp: barra inferior como la de YouTube, con icono y nombre corto
                 tabToSet.setText(mainTabsPositionBottom
                         ? RevampTabs.label(requireContext(), tab) : null);
+                for (int c = 0; c < tabToSet.view.getChildCount(); c++) {
+                    if (tabToSet.view.getChildAt(c) instanceof TextView) {
+                        RevampTabs.fit((TextView) tabToSet.view.getChildAt(c));
+                    }
+                }
             }
         }
     }

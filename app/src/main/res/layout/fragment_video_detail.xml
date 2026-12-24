@@ -573,19 +573,15 @@
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
-                        <HorizontalScrollView
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/revamp_chapters_row"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false"
+                            android:orientation="horizontal"
                             android:paddingHorizontal="12dp"
-                            android:scrollbars="none">
-
-                            <LinearLayout
-                                android:id="@+id/revamp_chapters_row"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal" />
-                        </HorizontalScrollView>
+                            android:scrollbars="none" />
                     </LinearLayout>
 
                     <!-- Revamp: tarjeta de comentarios bajo el video, como la app de YouTube -->

@@ -40,9 +40,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -60,6 +58,8 @@ import androidx.core.content.ContextCompat;
 import androidx.core.text.HtmlCompat;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.evernote.android.state.State;
 import com.google.android.exoplayer2.PlaybackException;
@@ -125,6 +125,7 @@ import org.schabi.newpipe.util.PlayButtonHelper;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.revamp.RevampAmbient;
+import org.schabi.newpipe.revamp.RevampChaptersAdapter;
 import org.schabi.newpipe.revamp.RevampDeArrow;
 import org.schabi.newpipe.revamp.RevampDislikes;
 import org.schabi.newpipe.revamp.RevampLikes;
@@ -2018,6 +2019,19 @@ public final class VideoDetailFragment
         return true;
     }
 
+    /**
+     * NewPipe Revamp: brings the video of the floating window back to the page (the app was
+     * opened again after leaving it with a video playing).
+     */
+    public void revampReturnFromFloating() {
+        if (!isPlayerAvailable() || !player.popupPlayerSelected()
+                || player.getPlayQueue() == null) {
+            return;
+        }
+        player.setRecovery();
+        NavigationHelper.playOnMainPlayer(activity, player.getPlayQueue(), true);
+    }
+
     /** NewPipe Revamp: pauses the video (the picture-in-picture window was closed). */
     public void revampPause() {
         if (isPlayerAvailable() && player.isPlaying()) {
@@ -2042,70 +2056,41 @@ public final class VideoDetailFragment
     /* NewPipe Revamp: the "Capítulos" row; tapping one jumps to it. */
     private void revampBindChapters(@NonNull final StreamInfo info) {
         final View card = binding.getRoot().findViewById(R.id.revamp_chapters_card);
-        final LinearLayout row = binding.getRoot().findViewById(R.id.revamp_chapters_row);
+        final RecyclerView row = binding.getRoot().findViewById(R.id.revamp_chapters_row);
         if (card == null || row == null) {
             return;
         }
-        row.removeAllViews();
-        revampChapterShown = -1;
         final List<StreamSegment> chapters = info.getStreamSegments();
         if (chapters == null || chapters.size() < 2) {
+            row.setAdapter(null);
             card.setVisibility(View.GONE);
             return;
         }
-        final LayoutInflater inflater = LayoutInflater.from(row.getContext());
-        for (final StreamSegment chapter : chapters) {
-            final View item = inflater.inflate(R.layout.revamp_chapter_item, row, false);
-            final ImageView thumb = item.findViewById(R.id.revamp_chapter_thumb);
-            if (!isEmpty(chapter.getPreviewUrl())) {
-                CoilHelper.INSTANCE.loadThumbnail(thumb, chapter.getPreviewUrl());
-            } else {
-                CoilHelper.INSTANCE.loadThumbnail(thumb, info.getThumbnails());
-            }
-            ((TextView) item.findViewById(R.id.revamp_chapter_time)).setText(
-                    Localization.getDurationString(chapter.getStartTimeSeconds()));
-            ((TextView) item.findViewById(R.id.revamp_chapter_title)).setText(chapter.getTitle());
-            item.setOnClickListener(v ->
-                    revampSeekTo(info, chapter.getStartTimeSeconds() * 1000L));
-            row.addView(item);
+        if (row.getLayoutManager() == null) {
+            row.setLayoutManager(new LinearLayoutManager(row.getContext(),
+                    LinearLayoutManager.HORIZONTAL, false));
         }
+        row.setAdapter(new RevampChaptersAdapter(info, ms -> revampSeekTo(info, ms)));
         card.setVisibility(View.VISIBLE);
     }
 
-    /** Revamp: index of the chapter highlighted in the "Capítulos" row, or -1. */
-    private int revampChapterShown = -1;
-
     /* Revamp: highlights the chapter being played and keeps it in view. */
     private void revampHighlightChapter(final long positionMs) {
-        if (binding == null || currentInfo == null || !isPlayerAvailable()
-                || !player.getCurrentStreamInfo()
-                        .map(i -> i.getUrl().equals(currentInfo.getUrl())).orElse(false)) {
+        if (binding == null || !isPlayerAvailable()) {
             return;
         }
-        final LinearLayout row = binding.getRoot().findViewById(R.id.revamp_chapters_row);
-        final List<StreamSegment> chapters = currentInfo.getStreamSegments();
-        if (row == null || chapters == null || row.getChildCount() != chapters.size()) {
+        final RecyclerView row = binding.getRoot().findViewById(R.id.revamp_chapters_row);
+        if (row == null || !(row.getAdapter() instanceof RevampChaptersAdapter)) {
             return;
         }
-        int index = -1;
-        for (int i = 0; i < chapters.size(); i++) {
-            if (chapters.get(i).getStartTimeSeconds() * 1000L <= positionMs) {
-                index = i;
-            }
-        }
-        if (index == revampChapterShown) {
+        final RevampChaptersAdapter chapters = (RevampChaptersAdapter) row.getAdapter();
+        if (!player.getCurrentStreamInfo()
+                .map(i -> i.getUrl().equals(chapters.getUrl())).orElse(false)) {
             return;
         }
-        revampChapterShown = index;
-        for (int i = 0; i < row.getChildCount(); i++) {
-            final TextView title = row.getChildAt(i).findViewById(R.id.revamp_chapter_title);
-            title.setTypeface(null, i == index ? Typeface.BOLD : Typeface.NORMAL);
-            row.getChildAt(i).setAlpha(index < 0 || i == index ? 1f : 0.6f);
-        }
-        if (index >= 0 && row.getParent() instanceof HorizontalScrollView) {
-            final View item = row.getChildAt(index);
-            ((HorizontalScrollView) row.getParent()).smoothScrollTo(
-                    Math.max(0, item.getLeft() - item.getWidth() / 2), 0);
+        final int index = chapters.highlight(positionMs);
+        if (index >= 0) {
+            row.smoothScrollToPosition(index);
         }
     }
 

@@ -188,6 +188,7 @@ public final class RevampSponsorBlock {
         }
         if (!isEnabled(context)
                 || !info.getUrl().contains("youtube.com") && !info.getUrl().contains("youtu.be")) {
+            videoId = ""; // look again if the setting is turned on
             return;
         }
         final Set<String> wanted = categories(context);
@@ -201,7 +202,11 @@ public final class RevampSponsorBlock {
                     if (id.equals(videoId)) {
                         setSegments(list);
                     }
-                }, e -> setSegments(Collections.emptyList()));
+                }, e -> {
+                    if (id.equals(videoId)) {
+                        videoId = ""; // offline: try again when it is played again
+                    }
+                });
     }
 
     private static List<Segment> fetch(final String id, final Set<String> wanted)

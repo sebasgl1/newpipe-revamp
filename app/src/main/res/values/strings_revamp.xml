@@ -12,6 +12,7 @@
     <string name="revamp_settings_key" translatable="false">revamp_settings</string>
     <string name="revamp_pip_key" translatable="false">revamp_pip</string>
     <string name="revamp_pip_mode_key" translatable="false">revamp_pip_mode</string>
+    <string name="revamp_hidden_key" translatable="false">revamp_hidden</string>
     <string name="revamp_hide_paid_title">Hide paid videos</string>
     <string name="revamp_hide_paid_summary">Do not show members-only or paid videos, which cannot be played here</string>
 
@@ -37,7 +38,7 @@
     <string name="revamp_sponsorblock_title">SponsorBlock</string>
     <string name="revamp_sponsorblock_summary">Skip sponsors, intros, outros and \"subscribe\" reminders (community data from sponsor.ajay.app)</string>
     <string name="revamp_dislikes_title">Show dislikes</string>
-    <string name="revamp_dislikes_summary">Estimated dislike count from Return YouTube Dislike</string>
+    <string name="revamp_dislikes_summary">Estimated dislike count. The id of the video you watch is sent to Return YouTube Dislike</string>
     <string name="revamp_sponsor_skipped">Skipped: %s</string>
     <string name="revamp_sb_sponsor">sponsor</string>
     <string name="revamp_sb_selfpromo">self-promotion</string>
@@ -74,7 +75,7 @@
     <string name="revamp_settings_video">Videos</string>
     <string name="revamp_settings_sponsorblock">SponsorBlock</string>
     <string name="revamp_dearrow_title">Better titles and thumbnails (DeArrow)</string>
-    <string name="revamp_dearrow_summary">Replaces clickbait titles and thumbnails with ones made by the DeArrow community</string>
+    <string name="revamp_dearrow_summary">Replaces clickbait titles and thumbnails with ones made by the DeArrow community. Its thumbnails are requested with the id of the video</string>
     <string name="revamp_ambient_title">Ambient mode</string>
     <string name="revamp_ambient_summary">A soft glow with the video\'s colours around the player (dark theme)</string>
     <string name="revamp_sb_categories_title">Segments to skip</string>
@@ -110,4 +111,12 @@
     <string name="revamp_pip_mode_floating">Floating window (transparency)</string>
     <string name="revamp_pip_mode_system">Android picture-in-picture</string>
     <string name="revamp_floating_open_app">Open in the app</string>
+    <string name="revamp_hidden_title">Hidden from recommendations</string>
+    <string name="revamp_hidden_summary">Channels: %1$d · Videos: %2$d</string>
+    <string name="revamp_hidden_dialog">Recommend again</string>
+    <string name="revamp_hidden_videos">All the videos marked \"Not interested\"</string>
+    <string name="revamp_hidden_restore">Recommend</string>
+    <string name="revamp_like">Like</string>
+    <string name="revamp_floating_window">Floating window. Tap to show the controls</string>
+    <string name="revamp_floating_next">Next video</string>
 </resources>

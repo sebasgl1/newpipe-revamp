@@ -22,6 +22,7 @@ import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.util.image.CoilHelper;
 
+import java.io.IOException;
 import java.util.concurrent.Executors;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
@@ -32,7 +33,8 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 /**
  * NewPipe Revamp: DeArrow (https://dearrow.ajay.app). Replaces clickbait titles and
  * thumbnails in the lists with the ones voted by the DeArrow community. As with SponsorBlock
- * only a hash prefix of the video id is sent. Results are kept in memory, so scrolling back
+ * only a hash prefix of the video id is sent to ask for titles (the picture itself, when there
+ * is one, is downloaded with the video's id). Results are kept in memory, so scrolling back
  * and forth does not ask again.
  */
 public final class RevampDeArrow {
@@ -123,7 +125,7 @@ public final class RevampDeArrow {
                         CACHE.put(id, branding);
                         show(title, thumb, id, branding);
                     }
-                }, e -> CACHE.put(id, NONE));
+                }, e -> { /* offline or server busy: asked again next time it is shown */ });
     }
 
     private static void show(final TextView title, @Nullable final ImageView thumb,
@@ -142,8 +144,10 @@ public final class RevampDeArrow {
     private static Branding fetch(final Context context, final String id) throws Exception {
         final Response response = DownloaderImpl.getInstance()
                 .get(API + RevampSponsorBlock.hashPrefix(id));
-        if (response.responseCode() != 200) {
-            return NONE;
+        if (response.responseCode() == 404) {
+            return NONE; // nothing for this video
+        } else if (response.responseCode() != 200) {
+            throw new IOException("DeArrow answered " + response.responseCode());
         }
         final Branding parsed = parse(response.responseBody(), id);
         if (parsed.thumbnail != null

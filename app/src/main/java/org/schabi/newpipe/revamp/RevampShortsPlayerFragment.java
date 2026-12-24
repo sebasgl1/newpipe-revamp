@@ -105,6 +105,9 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
     private int startIndex;
     private boolean loadingMore;
     private boolean loadingFirst;
+    /** Shorts in a row that failed: after a few (offline) stop going on to the next one. */
+    private int failedInARow;
+    private static final int MAX_AUTO_SKIPS = 3;
 
     private View content;
     private RecyclerView pager;
@@ -251,6 +254,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
                             return;
                         }
                         info = result;
+                        failedInARow = 0;
                         player.setMediaSource(source);
                         player.setPlayWhenReady(this == active && canPlay());
                         if (isResumed()) {
@@ -273,6 +277,10 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
                 currentHolder.spinner.setVisibility(View.GONE);
                 Toast.makeText(getContext(), R.string.revamp_short_error,
                         Toast.LENGTH_SHORT).show();
+                failedInARow++;
+                if (failedInARow > MAX_AUTO_SKIPS) {
+                    return; // most likely offline: wait for the user
+                }
                 // private, age-restricted…: go on to the next one by itself
                 final int failedPos = pos;
                 handler.postDelayed(() -> {
@@ -477,6 +485,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
     @Override
     public void onDestroyView() {
         loadingFirst = false;
+        loadingMore = false; // its request is cancelled below
         handler.removeCallbacksAndMessages(null);
         pageExtras.clear();
         misc.clear();
@@ -551,6 +560,7 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
             label.setTextColor(color);
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
             label.setSingleLine(true);
+            RevampTabs.fit(label);
             label.setPadding(0, (int) (4 * dp), 0, 0);
             item.addView(label);
             item.setContentDescription(tab.getTabName(ctx));
@@ -589,6 +599,11 @@ public class RevampShortsPlayerFragment extends Fragment implements BackPressabl
                     }
                     items.clear();
                     items.addAll(list);
+                    // the players still hold Shorts of the old feed: they are known by their
+                    // position, so without this the old video would play as the new one
+                    active.load(-1);
+                    spare.load(-1);
+                    failedInARow = 0;
                     current = -1;
                     recordedPos = -1;
                     resumePos = -1;

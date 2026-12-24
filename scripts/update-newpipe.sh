@@ -33,8 +33,11 @@ git fetch --quiet --depth 1 "$REPO" "refs/tags/$FROM:refs/tags/upstream-$FROM"
 git fetch --quiet --depth 1 "$REPO" "refs/tags/$TO:refs/tags/upstream-$TO"
 
 PATCH="$(mktemp -t newpipe-patch.XXXXXX)"
-# las notas de versión de F-Droid (fastlane) no se usan en Revamp
-git diff --binary "upstream-$FROM" "upstream-$TO" -- . ':(exclude)fastlane' > "$PATCH"
+# no se usan en Revamp: notas de versión de F-Droid (fastlane) y la ventana flotante de
+# NewPipe (Revamp tiene la suya, RevampFloatingUi)
+git diff --binary "upstream-$FROM" "upstream-$TO" -- . ':(exclude)fastlane' \
+    ':(exclude)*/PopupPlayerUi.java' ':(exclude)*/PopupPlayerGestureListener.kt' \
+    ':(exclude)*/player_popup_close_overlay.xml' > "$PATCH"
 
 echo "Cambios entre $FROM y $TO:"
 git apply --stat "$PATCH"

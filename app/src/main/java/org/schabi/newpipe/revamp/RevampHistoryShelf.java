@@ -26,9 +26,11 @@ import org.schabi.newpipe.util.image.CoilHelper;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.Disposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 
 /**
  * NewPipe Revamp: a horizontal row of videos from the local history, like the YouTube app's
@@ -91,24 +93,13 @@ public final class RevampHistoryShelf {
         }
         final LinearLayout row = root.findViewById(R.id.revamp_shelf_row);
         shelf.disposable = new HistoryRecordManager(context).getStreamStatistics()
+                // the history changes every few seconds while a video plays, and it can be
+                // long: at most once per second, and sorted away from the UI thread
+                .throttleLatest(1, TimeUnit.SECONDS)
+                .observeOn(Schedulers.computation())
+                .map(all -> latest(all, onlyInProgress))
                 .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(all -> {
-                    final List<StreamStatisticsEntry> list = new ArrayList<>(all);
-                    Collections.sort(list,
-                            (a, b) -> b.getLatestAccessDate().compareTo(a.getLatestAccessDate()));
-                    final List<StreamStatisticsEntry> shown = new ArrayList<>();
-                    for (final StreamStatisticsEntry entry : list) {
-                        if (shown.size() >= MAX_ITEMS) {
-                            break;
-                        }
-                        final long durationMs = entry.getStreamEntity().getDuration() * 1000;
-                        final long progress = entry.getProgressMillis();
-                        if (onlyInProgress && (progress < 5000 || durationMs <= 0
-                                || progress > durationMs - 10000)) {
-                            continue;
-                        }
-                        shown.add(entry);
-                    }
+                .subscribe(shown -> {
                     final List<String> urls = new ArrayList<>();
                     for (final StreamStatisticsEntry entry : shown) {
                         urls.add(entry.getStreamEntity().getUrl());
@@ -136,6 +127,28 @@ public final class RevampHistoryShelf {
                     shelf.updateVisibility();
                 });
         return shelf;
+    }
+
+    /* The latest videos of the history that go in the row. */
+    private static List<StreamStatisticsEntry> latest(final List<StreamStatisticsEntry> all,
+                                                      final boolean onlyInProgress) {
+        final List<StreamStatisticsEntry> list = new ArrayList<>(all);
+        Collections.sort(list,
+                (a, b) -> b.getLatestAccessDate().compareTo(a.getLatestAccessDate()));
+        final List<StreamStatisticsEntry> shown = new ArrayList<>();
+        for (final StreamStatisticsEntry entry : list) {
+            if (shown.size() >= MAX_ITEMS) {
+                break;
+            }
+            final long durationMs = entry.getStreamEntity().getDuration() * 1000;
+            final long progress = entry.getProgressMillis();
+            if (onlyInProgress && (progress < 5000 || durationMs <= 0
+                    || progress > durationMs - 10000)) {
+                continue;
+            }
+            shown.add(entry);
+        }
+        return shown;
     }
 
     private static View item(final Context context, final ViewGroup row,
