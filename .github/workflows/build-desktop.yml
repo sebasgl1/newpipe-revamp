@@ -38,6 +38,7 @@ jobs:
         run: npm run check
 
       - name: Empaquetar para Windows (instalador y portable)
+        shell: bash # PowerShell parte mal los parámetros con puntos
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --win --publish never -c.extraMetadata.version=0.1.${{ github.run_number }}
